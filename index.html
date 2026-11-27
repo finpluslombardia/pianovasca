@@ -1191,7 +1191,16 @@
           : link ? 'Per contattarci scrivici su WhatsApp: ' + link
           : emailContatto ? 'Per contattarci scrivi a ' + emailContatto : '');
     };
-    const brevoInvia = async (cfg, { a, nomeA, oggetto, testoMail }) => {
+    // --- Storico messaggi nelle anagrafiche: ogni email/WhatsApp inviato viene annotato sulla scheda della persona ---
+    let registraMsgFn = null; // la imposta l'app principale (vedi più sotto)
+    const registraMessaggio = (key, nome, canale, oggetto, testo) => {
+      try {
+        if (!registraMsgFn || !key) return;
+        const corpo = String(testo || '').split('\n\n—\n')[0].replace(/\s+/g, ' ').trim().slice(0, 160);
+        registraMsgFn(String(key).toLowerCase().trim(), nome, { t: new Date().toISOString(), c: canale, o: String(oggetto || '').slice(0, 100), x: corpo });
+      } catch (e) {}
+    };
+    const brevoInvia = async (cfg, { a, nomeA, oggetto, testoMail, chiave }) => {
       let r;
       try {
         r = await fetch('https://api.brevo.com/v3/smtp/email', {
@@ -1211,6 +1220,90 @@
         if (r.status === 401 || r.status === 403) { er.message += ' — controlla la chiave; se è giusta, in Brevo apri Sicurezza → Indirizzi IP autorizzati e disattiva il blocco.'; er.fatale = true; }
         throw er;
       }
+      if (chiave) registraMessaggio(chiave, nomeA, 'email', oggetto, testoMail);
+    };
+
+    // --- Rinnovi: una email a tutti quelli da rinnovare (una per persona, con il nome, tramite Brevo) ---
+    const RinnoviEmailModal = ({ persone, testoIniziale, oggettoIniziale, brevoCfg, setBrevoCfg, numeroPerWhatsapp, mostraToast, onInviata, onClose }) => {
+      const cfg = brevoCfg || {};
+      const [oggetto, setOggetto] = useState(oggettoIniziale);
+      const [testo, setTesto] = useState(testoIniziale);
+      const [invio, setInvio] = useState({ attivo: false, fatti: 0, tot: 0, errori: [], fine: false });
+      const emailValida = (e) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(e || '').trim());
+      const conMail = persone.filter(x => emailValida(x.email));
+      const senzaMail = persone.filter(x => !emailValida(x.email));
+      const daInviare = conMail.filter(x => !x.inviato);
+      const giaInviati = conMail.length - daInviare.length;
+      const testoPer = (x) => testo.replace(/\{nome\}/g, x.nomeProprio).replace(/\{corsi\}/g, x.corsi.join(', '));
+      const piede = brevoPiede(cfg, numeroPerWhatsapp);
+      const pronto = cfg.apiKey && cfg.mittenteEmail;
+      const prova = async () => {
+        const a = String(cfg.replyTo || cfg.mittenteEmail || '').trim();
+        if (!pronto || !emailValida(a)) { mostraToast('Inserisci prima la chiave e l\'email mittente di Brevo.', 'error'); return; }
+        try { await brevoInvia(cfg, { a, oggetto: '[Prova] ' + oggetto, testoMail: testoPer(persone[0] || { nomeProprio: 'Mario', corsi: ['Corso'] }) + piede }); mostraToast('Email di prova inviata a ' + a + '.', 'success'); }
+        catch (e) { mostraToast(e.message, 'error'); }
+      };
+      const invia = async () => {
+        if (!pronto) { mostraToast('Inserisci prima la chiave di Brevo.', 'error'); return; }
+        if (daInviare.length === 0 || invio.attivo) return;
+        if (testo.includes('…')) { mostraToast('Completa i punti "…" nel testo prima di inviare.', 'error'); return; }
+        if (!window.confirm(`Inviare ${daInviare.length} email singole da ${cfg.mittenteEmail}?\n\nOggetto: ${oggetto}`)) return;
+        const errori = []; let fatti = 0;
+        setInvio({ attivo: true, fatti: 0, tot: daInviare.length, errori: [], fine: false });
+        for (const x of daInviare) {
+          try {
+            await brevoInvia(cfg, { a: x.email.trim().toLowerCase(), nomeA: x.nome, oggetto, testoMail: testoPer(x) + piede, chiave: x.key });
+            onInviata(x); fatti++;
+          } catch (e) { errori.push({ nome: x.nome, email: x.email, msg: e.message }); if (e.fatale) break; }
+          setInvio({ attivo: true, fatti, tot: daInviare.length, errori: [...errori], fine: false });
+          await new Promise(r => setTimeout(r, 250));
+        }
+        setInvio({ attivo: false, fatti, tot: daInviare.length, errori, fine: true });
+        mostraToast(errori.length ? `Inviate ${fatti} email su ${daInviare.length}: ${errori.length} non riuscite.` : `Inviate ${fatti} email.`, errori.length ? 'error' : 'success');
+      };
+      return ReactDOM.createPortal(
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[95] flex items-center justify-center p-4" onClick={() => { if (!invio.attivo) onClose(); }}>
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
+            <div className="px-5 py-4 bg-emerald-600 text-white flex justify-between items-center">
+              <h3 className="font-bold text-lg">✉ Email di rinnovo a tutti</h3>
+              <button onClick={() => { if (!invio.attivo) onClose(); }} className="hover:bg-white/20 p-1 rounded-full transition-colors"><XIcon size={20}/></button>
+            </div>
+            <div className="p-5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-3">
+              <div className="text-sm text-slate-600">Parte una email separata per ogni persona da rinnovare (nessuno vede gli indirizzi degli altri), con il suo nome e i suoi corsi. Chi ha già la spunta verde viene saltato.</div>
+              <div>
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-1.5">Oggetto</div>
+                <input type="text" value={oggetto} onChange={e => setOggetto(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Testo (puoi modificarlo)</div>
+                  <div className="text-[11px] text-slate-400">Segnaposto: <b>{'{nome}'}</b> <b>{'{corsi}'}</b></div>
+                </div>
+                <textarea value={testo} onChange={e => setTesto(e.target.value)} rows={8} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+                <div className="mt-1 text-[11px] text-slate-500 whitespace-pre-line"><b>In fondo a ogni email viene aggiunto:</b>{piede}</div>
+              </div>
+              {!cfg.apiKey && (
+                <label className="text-xs text-slate-600">Chiave API di Brevo
+                  <input type="password" autoComplete="off" value={cfg.apiKey || ''} onChange={e => setBrevoCfg({ ...cfg, apiKey: e.target.value })} placeholder="incolla qui la chiave (mittente e risposte: stesse impostazioni di “Scrivi al corso”)" className="mt-0.5 w-full px-2 py-1.5 border border-slate-300 rounded-md text-sm bg-white" />
+                </label>
+              )}
+              <div className="text-sm text-slate-700">
+                <b>{daInviare.length}</b> {daInviare.length === 1 ? 'persona riceverà' : 'persone riceveranno'} l'email
+                {giaInviati > 0 && <> · {giaInviati} già contattat{giaInviati === 1 ? 'a' : 'e'} (spunta verde)</>}
+              </div>
+              {senzaMail.length > 0 && <div className="text-xs text-amber-700"><b>Senza email ({senzaMail.length}):</b> {senzaMail.map(x => x.nome).join(', ')}. Per loro resta il WhatsApp singolo.</div>}
+              {invio.errori.length > 0 && <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2 max-h-28 overflow-y-auto">{invio.errori.map((e, i) => <div key={i}><b>{e.nome}</b> ({e.email}): {e.msg}</div>)}</div>}
+            </div>
+            <div className="px-5 py-3 border-t border-slate-200 flex flex-wrap items-center gap-3 justify-between bg-white">
+              <button type="button" onClick={prova} disabled={invio.attivo} className="px-3 py-2 rounded-lg text-sm font-bold bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">Email di prova a me</button>
+              <div className="flex items-center gap-3">
+                {invio.attivo && <span className="text-sm font-semibold text-emerald-800">Invio in corso… {invio.fatti}/{invio.tot}</span>}
+                {invio.fine && !invio.attivo && <span className="text-sm font-semibold text-emerald-800">Inviate {invio.fatti} su {invio.tot}.</span>}
+                <button type="button" onClick={invia} disabled={invio.attivo || !cfg.apiKey || daInviare.length === 0} className="px-4 py-2 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white transition-colors">✉ Invia a {daInviare.length}</button>
+              </div>
+            </div>
+          </div>
+        </div>, document.body);
     };
 
     const ChiusureModal = ({ chiusure, setChiusure, corsiColpiti, numeroPerWhatsapp, soloNomeProprio, mostraToast, brevoCfg, setBrevoCfg, iniziale, onClose }) => {
@@ -1270,7 +1363,7 @@
         for (const d of lista) {
           const p = d.persone[0];
           try {
-            await brevoInvia(cfgB, { a: d.email, nomeA: p.nome, oggetto: oggettoDi(c), testoMail: costruisciMessaggio(c, p) + piede });
+            await brevoInvia(cfgB, { a: d.email, nomeA: p.nome, oggetto: oggettoDi(c), testoMail: costruisciMessaggio(c, p) + piede, chiave: p.key });
             d.persone.forEach(x => ok.push(x.key)); fatti++;
           } catch (e) { errori.push({ nome: p.nome, email: d.email, msg: e.message }); if (e.fatale) break; }
           setInvioE({ attivo: true, fatti, tot: lista.length, errori: [...errori], fine: false });
@@ -1898,7 +1991,7 @@
         const oggetto = (oggettoMsgDi(p) || '').trim() || 'Centro Federale Lampugnano - Lezioni private';
         if (!window.confirm(`Inviare l'email a ${p.nome} (${a})?\n\nOggetto: ${oggetto}`)) return;
         setInvioMsg(true);
-        try { await brevoInvia(cfgB, { a, nomeA: p.nome, oggetto, testoMail: testoMsgDi(p) + brevoPiede(cfgB, numeroPerWhatsapp) }); mostraToast('Email inviata a ' + a + '.', 'success'); }
+        try { await brevoInvia(cfgB, { a, nomeA: p.nome, oggetto, testoMail: testoMsgDi(p) + brevoPiede(cfgB, numeroPerWhatsapp), chiave: p.socioKey || p.nome }); mostraToast('Email inviata a ' + a + '.', 'success'); }
         catch (e) { mostraToast(e.message, 'error'); }
         setInvioMsg(false);
       };
@@ -2326,6 +2419,7 @@
           const pers = persone.find(x => x.key === d.keys[0]);
           try {
             await chiamaBrevo({ a: d.email, nomeA: pers.nome, oggetto: oggettoEmail, testoMail: testoPer(pers) + pieDiPagina });
+            registraMessaggio(pers.key, pers.nome, 'email', oggettoEmail, testoPer(pers));
             d.keys.forEach(k => { nuovi[k] = true; }); fatti++;
           } catch (e) { errori.push({ nome: pers.nome, email: d.email, msg: e.message }); if (e.fatale) break; }
           setInvio({ attivo: true, fatti, tot: daInviare.length, errori: [...errori], fine: false });
@@ -2899,6 +2993,8 @@
       const [passaLivello, setPassaLivello] = useState(false); // finestra "Passaggio di livello" sul corso aperto
       const [msgCorso, setMsgCorso] = useState(false); // finestra "Scrivi a tutto il corso" (sul corso aperto in editModal)
       const [schedaSocio, setSchedaSocio] = useState(null); // partecipante di cui mostrare la scheda anagrafica
+      const [schedaTab, setSchedaTab] = useState('corsi'); // scheda aperta: 'corsi' (storico corsi) o 'messaggi' (storico messaggi)
+      useEffect(() => { setSchedaTab('corsi'); }, [schedaSocio && schedaSocio.nome]);
       const [showAddForm, setShowAddForm] = useState(false);
 
       // --- STATI AGGIUNTA UTENTE RAPIDO ---
@@ -2920,6 +3016,7 @@
 
       // --- STATI "INSERITI OGGI" (iscrizioni odierne, con generazione messaggio WhatsApp) ---
       const [isInseritiOggiOpen, setIsInseritiOggiOpen] = useState(false);
+      const [isRinnoviMailOpen, setIsRinnoviMailOpen] = useState(false);
       const [isDisponibilitaOpen, setIsDisponibilitaOpen] = useState(false);
       const [menuIscrittiOpen, setMenuIscrittiOpen] = useState(false);
       const [isIscrittiGiornoOpen, setIsIscrittiGiornoOpen] = useState(false);
@@ -3759,7 +3856,8 @@
                       ...((esistente && esistente.docStagioni) ? { docStagioni: esistente.docStagioni } : {}),
                       certMsgScad: (esistente && esistente.certMsgScad) || '',
                       rinnovoMsgFine: (esistente && esistente.rinnovoMsgFine) || '',
-                      auguriMsgData: (esistente && esistente.auguriMsgData) || ''
+                      auguriMsgData: (esistente && esistente.auguriMsgData) || '',
+                      ...((esistente && esistente.msg) ? { msg: esistente.msg } : {})
                   }
               };
           });
@@ -3809,7 +3907,8 @@
                   livelloSocio: esisteGia ? (esisteGia.livelloSocio || '') : '',
                   certMsgScad: esisteGia ? (esisteGia.certMsgScad || '') : '',
                   rinnovoMsgFine: esisteGia ? (esisteGia.rinnovoMsgFine || '') : '',
-                  auguriMsgData: esisteGia ? (esisteGia.auguriMsgData || '') : ''
+                  auguriMsgData: esisteGia ? (esisteGia.auguriMsgData || '') : '',
+                  ...((esisteGia && esisteGia.msg) ? { msg: esisteGia.msg } : {})
               };
 
               if (esisteGia) aggiornati++; else nuovi++;
@@ -4148,9 +4247,10 @@
                   const per = (p.iscrizioni || []).filter(i => i.fine);
                   if (per.length === 0) return;
                   const key = String(p.nome).toLowerCase().trim();
-                  if (!mappa[key]) mappa[key] = { key, nome: p.nome, telefono: '', corsi: [], haPrimo: false, rinnovato: false };
+                  if (!mappa[key]) mappa[key] = { key, nome: p.nome, telefono: '', email: '', corsi: [], haPrimo: false, rinnovato: false };
                   const m = mappa[key];
                   if (!m.telefono && p.telefono) m.telefono = p.telefono;
+                  if (!m.email && p.email) m.email = p.email;
                   per.forEach(i => { if (i.fine === prim.fine) m.haPrimo = true; if (i.fine > prim.fine) m.rinnovato = true; });
                   const lab = `${giorniAbb[c.giorno]} ${c.oraInizio} · ${info ? info.name : 'Corso'}`;
                   if (!m.corsi.includes(lab)) m.corsi.push(lab);
@@ -4158,12 +4258,48 @@
           });
           const lista = Object.values(mappa).filter(m => m.haPrimo).map(m => {
               const arc = archivioSoci[m.key] || {};
-              return { ...m, nome: arc.nome || m.nome, telefono: arc.telefono || m.telefono, inviato: arc.rinnovoMsgFine === prim.fine };
+              return { ...m, nome: arc.nome || m.nome, telefono: arc.telefono || m.telefono, email: arc.email || m.email || '', inviato: arc.rinnovoMsgFine === prim.fine };
           });
           lista.sort((a, b) => (a.rinnovato - b.rinnovato) || a.nome.localeCompare(b.nome, 'it'));
           const giorniAlla = Math.round((new Date(prim.fine + 'T00:00:00') - new Date(new Date().setHours(0, 0, 0, 0))) / 86400000);
           return { lista, daRinnovare: lista.filter(r => !r.rinnovato), rinnovati: lista.filter(r => r.rinnovato), fine: prim.fine, giorniAlla, inFinestra: giorniAlla >= -7 && giorniAlla <= 30 };
       }, [tuttiCorsiSelect, attivita, archivioSoci, intervalliDisp]);
+
+      // Storico messaggi: registro (email e WhatsApp) sulla scheda della persona, al massimo gli ultimi 40
+      useEffect(() => {
+          registraMsgFn = (key, nome, rec) => {
+              setArchivioSoci(prev => {
+                  const esistente = prev[key] || { nome: normalizzaNome(nome || key) };
+                  const lista = Array.isArray(esistente.msg) ? esistente.msg : [];
+                  const ultimo = lista[lista.length - 1];
+                  if (ultimo && ultimo.c === rec.c && ultimo.x === rec.x && Math.abs(new Date(rec.t) - new Date(ultimo.t)) < 15000) return prev; // doppio clic
+                  return { ...prev, [key]: { ...esistente, msg: [...lista, rec].slice(-40) } };
+              });
+          };
+          return () => { registraMsgFn = null; };
+      }, []);
+      const archivioSociRef = useRef(archivioSoci);
+      archivioSociRef.current = archivioSoci;
+      useEffect(() => {
+          // Un clic su un link WhatsApp con testo precompilato = messaggio inviato a quel numero
+          const onClick = (ev) => {
+              const a = ev.target && ev.target.closest ? ev.target.closest('a[href^="whatsapp://send"]') : null;
+              if (!a) return;
+              let u; try { u = new URL(a.getAttribute('href').replace('whatsapp://', 'https://x.invalid/')); } catch (e) { return; }
+              const tel = (u.searchParams.get('phone') || '').replace(/\D/g, '');
+              const testo = u.searchParams.get('text') || '';
+              if (!tel || !testo.trim()) return; // solo "apri chat": nessun messaggio da registrare
+              const arc = archivioSociRef.current || {};
+              let match = Object.keys(arc).filter(k => { const n = numeroPerWhatsapp(arc[k] && arc[k].telefono); return n && n === tel; });
+              if (match.length > 1) {
+                  const perNome = match.filter(k => { const np = soloNomeProprio(arc[k].nome || k).toLowerCase(); return np && testo.toLowerCase().includes(np); });
+                  if (perNome.length) match = perNome;
+              }
+              match.forEach(k => registraMessaggio(k, arc[k].nome, 'whatsapp', '', testo));
+          };
+          document.addEventListener('click', onClick, true);
+          return () => document.removeEventListener('click', onClick, true);
+      }, []);
 
       const segnaAuguriInviati = (key, nome, inviato) => {
           setArchivioSoci(prev => {
@@ -6447,7 +6583,13 @@
                         <div className="text-sm text-slate-700 mt-1 flex flex-col gap-0.5">{periodi.map((i, k) => <span key={k}>{i.inizio ? formatDate(i.inizio) : '...'} - {i.fine ? formatDate(i.fine) : '...'}</span>)}</div>
                       </div>
                     )}
-                    {(() => {
+                    <div className="border-t border-slate-200 pt-4 flex">
+                      {(() => {
+                        const nMsg = ((archivioSoci[(schedaSocio.nome || '').toLowerCase().trim()] || {}).msg || []).length;
+                        return <SegGlass tema="blu" value={schedaTab} onChange={setSchedaTab} items={[{ value: 'corsi', label: 'Storico corsi' }, { value: 'messaggi', label: nMsg ? `Storico messaggi · ${nMsg}` : 'Storico messaggi' }]} />;
+                      })()}
+                    </div>
+                    {schedaTab === 'corsi' && (() => {
                       const key = (schedaSocio.nome || '').toLowerCase().trim();
                       const stag = [];
                       Object.keys(tuttiPiani).sort().reverse().forEach(st => {
@@ -6471,7 +6613,7 @@
                       const oggiSt = toYMD(new Date());
                       const privPers = (lezioniPrivate || []).filter(x => x && String(x.socioKey || x.nome || '').toLowerCase().trim() === key).sort((a, b) => String(b.dataAcquisto || '').localeCompare(String(a.dataAcquisto || '')));
                       return (
-                        <div className="border-t border-slate-200 pt-4">
+                        <div className="pt-3">
                           <div className={lbl}>Storico corsi{stag.length ? ` · ${nCorsi} ${nCorsi === 1 ? 'corso' : 'corsi'} in ${stag.length} ${stag.length === 1 ? 'stagione' : 'stagioni'}` : ''}</div>
                           {stag.length === 0 && privPers.length === 0 && <div className="text-sm text-slate-400 italic mt-1">Nessun corso trovato nelle stagioni salvate.</div>}
                           {privPers.length > 0 && (
@@ -6512,6 +6654,28 @@
                               </div>
                             ))}
                           </div>
+                        </div>
+                      );
+                    })()}
+                    {schedaTab === 'messaggi' && (() => {
+                      const key = (schedaSocio.nome || '').toLowerCase().trim();
+                      const msgs = ((archivioSoci[key] && archivioSoci[key].msg) || []).slice().reverse();
+                      const quando = (t) => { try { return new Date(t).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return t; } };
+                      const riga = (m, i) => (
+                        <div key={i} className="flex gap-2 items-stretch">
+                          <div className={`w-1.5 rounded-full shrink-0 ${m.c === 'email' ? 'bg-blue-400' : 'bg-emerald-400'}`}></div>
+                          <div className="min-w-0">
+                            <div className="text-sm text-slate-800 font-semibold">{m.c === 'email' ? '✉ Email' : 'WhatsApp'} <span className="font-normal text-xs text-slate-500">· {quando(m.t)}</span></div>
+                            {m.o && <div className="text-xs text-slate-700 font-semibold">{m.o}</div>}
+                            <div className="text-xs text-slate-500 break-words">{m.x}{m.x && m.x.length >= 160 ? '…' : ''}</div>
+                          </div>
+                        </div>
+                      );
+                      return (
+                        <div className="pt-3 min-h-[330px]">
+                          {msgs.length === 0 && <div className="text-sm text-slate-400 italic mt-1">Nessun messaggio registrato (si annotano le email e i WhatsApp inviati da ora in poi).</div>}
+                          <div className="mt-2 flex flex-col gap-2">{msgs.slice(0, 5).map(riga)}</div>
+                          {msgs.length > 5 && <details className="mt-2"><summary className="text-xs font-bold text-blue-700 cursor-pointer select-none">Mostra gli altri {msgs.length - 5}</summary><div className="mt-2 flex flex-col gap-2">{msgs.slice(5).map((m, i) => riga(m, i + 5))}</div></details>}
                         </div>
                       );
                     })()}
@@ -6760,7 +6924,15 @@
                       {periodoDisp === 'rinnovi'
                         ? <span className="text-sm font-bold text-slate-600">Da rinnovare: <span className="text-amber-600">{statoRinnovi.daRinnovare.length}</span> · Già rinnovati: <span className="text-emerald-600">{statoRinnovi.rinnovati.length}</span></span>
                         : <span className="text-sm font-bold text-slate-600">Totale: <span className={colLiberi(totLiberi)}>{totLiberi}</span> posti liberi su {totPosti}</span>}
+                      {periodoDisp === 'rinnovi' && <button onClick={() => setIsRinnoviMailOpen(true)} disabled={statoRinnovi.daRinnovare.length === 0} title="Invia una email di rinnovo a tutti quelli da rinnovare (Brevo)" className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-lg font-bold shadow-md transition-all">✉ Email a tutti</button>}
                       <button onClick={() => setIsDisponibilitaOpen(false)} className="px-5 py-2.5 bg-[#1e3a5f] hover:bg-[#2a4d7c] text-white rounded-lg font-bold shadow-md transition-all">Chiudi</button>
+                      {isRinnoviMailOpen && <RinnoviEmailModal
+                        persone={statoRinnovi.daRinnovare.map(r => ({ ...r, nomeProprio: soloNomeProprio(r.nome) }))}
+                        oggettoIniziale="Rinnovo iscrizione ai corsi - Centro Federale Lampugnano"
+                        testoIniziale={`Ciao {nome},\nil tuo periodo di iscrizione ai corsi del Centro Federale Lampugnano ({corsi}) termina il ${formatDate(intervalliDisp.primo.fine)}.\nVuoi rinnovare per il secondo periodo (${formatDate(intervalliDisp.secondo.inizio)} - ${formatDate(intervalliDisp.secondo.fine)})?\n\nDal 09/12 aprono le iscrizioni con precedenza fino al 06/01/2027. Per confermare il posto ti aspettiamo in segreteria.\nGrazie!`}
+                        brevoCfg={brevoCfg} setBrevoCfg={setBrevoCfg} numeroPerWhatsapp={numeroPerWhatsapp} mostraToast={mostraToast}
+                        onInviata={(x) => segnaRinnovoInviato(x.key, x.nome, true)}
+                        onClose={() => setIsRinnoviMailOpen(false)} />}
                     </div>
                   </div>
                 </div>
