@@ -1614,6 +1614,7 @@
         if (np && ns) return 'annuale'; if (np) return 'primo'; if (ns) return 'secondo';
         return e.primo && e.secondo ? 'annuale' : e.primo ? 'primo' : e.secondo ? 'secondo' : 'annuale';
       };
+      const tesseraGia = (st, escludiId) => lista.find(x => x.stagione === st && x.id !== escludiId && vociPag(x).includes(TESSERA_VOCE));   // la quota d'iscrizione si paga una sola volta a stagione
       const nuovo = () => ({ id: '', stagione: stagioneCorrente, data: toYMD(new Date()), importo: '', causali: [corsoExtra || 'Quota corso'], periodi: corsoExtra ? { [corsoExtra]: suggerito(corsoExtra, stagioneCorrente, '') } : {}, note: '' });
       const [form, setForm] = useState(null);
       const [errore, setErrore] = useState('');
@@ -1627,6 +1628,8 @@
         if (!(imp > 0)) { setErrore('Inserisci un importo maggiore di zero.'); return; }
         if (!form.data) { setErrore('Inserisci la data del pagamento.'); return; }
         if (!form.causali || form.causali.length === 0) { setErrore('Seleziona almeno una voce.'); return; }
+        const gia = form.causali.includes(TESSERA_VOCE) ? tesseraGia(form.stagione, form.id) : null;
+        if (gia) { setErrore(`La quota d'iscrizione ${form.stagione} risulta già pagata il ${formatDate(gia.data)}: si paga una sola volta a stagione.`); return; }
         const { causale: _vecchia, ...resto } = form;
         const periodi = {}; (form.causali || []).forEach(c => { if (c !== TESSERA_VOCE && !CAUSALI_PAG.includes(c)) periodi[c] = (form.periodi && form.periodi[c]) || 'annuale'; });
         onSalva({ ...resto, periodi, causali: form.causali, importo: Math.round(imp * 100) / 100, note: (form.note || '').trim() });
@@ -1666,7 +1669,15 @@
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div><label className={lbl}>Stagione</label>
-                  <select value={form.stagione} onChange={e => setForm({ ...form, stagione: e.target.value })} className={inp}>{tuttiSt.map(st => <option key={st} value={st}>{st}</option>)}</select></div>
+                  <select value={form.stagione} onChange={e => {
+                      const st = e.target.value;
+                      if (form.causali.includes(TESSERA_VOCE) && tesseraGia(st, form.id)) {   // nella nuova stagione la tessera è già pagata: la tolgo
+                        const cur = parseFloat(String(form.importo).replace(',', '.')) || 0, n = cur - QUOTA_TESSERA;
+                        const causali = form.causali.filter(c => c !== TESSERA_VOCE);
+                        return setForm({ ...form, stagione: st, causali: causali.length ? causali : ['Quota corso'], importo: n > 0 ? String(n).replace('.', ',') : '' });
+                      }
+                      setForm({ ...form, stagione: st });
+                    }} className={inp}>{tuttiSt.map(st => <option key={st} value={st}>{st}</option>)}</select></div>
                 <div><label className={lbl}>Data</label><input type="date" value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} className={inp} /></div>
                 <div><label className={lbl}>Importo (€)</label><input type="text" inputMode="decimal" placeholder="0,00" value={form.importo} onChange={e => setForm({ ...form, importo: e.target.value })} className={inp + ' font-bold text-base'} autoFocus /></div>
               </div>
@@ -1687,6 +1698,8 @@
                   };
                   const chip = (v, tono) => {
                     const on = form.causali.includes(v);
+                    const bloccata = v === TESSERA_VOCE && !on && tesseraGia(form.stagione, form.id);
+                    if (bloccata) return <button key={v} type="button" disabled title={`Già pagata il ${formatDate(bloccata.data)}`} className="px-3.5 py-1.5 rounded-full text-[13px] font-semibold border border-white/70 bg-white/30 text-slate-400 cursor-not-allowed inline-flex items-center gap-1.5 line-through decoration-slate-300">{v}</button>;
                     const col = on ? (tono === 'amber' ? 'bg-amber-400/25 border-amber-500/50 text-amber-900' : 'bg-emerald-500/20 border-emerald-600/45 text-emerald-900') : 'bg-white/45 border-white/80 text-slate-600 hover:bg-white/75';
                     return <button key={v} type="button" onClick={() => alterna(v, on)} aria-pressed={on} className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold border transition-all inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,.85)] ${col}`}>{on && <span className="text-[11px] leading-none">✓</span>}{v}</button>;
                   };
@@ -1696,7 +1709,7 @@
                   const conPeriodo = form.causali.filter(c => c !== TESSERA_VOCE && !CAUSALI_PAG.includes(c));
                   return (
                     <div className="flex flex-col gap-2.5 mt-1">
-                      {riga('Iscrizione', <>{chip(TESSERA_VOCE, 'amber')}<span className="text-[11px] text-slate-400">quota fissa {fmtEuro(QUOTA_TESSERA)}, si somma all'importo</span></>)}
+                      {riga('Iscrizione', <>{chip(TESSERA_VOCE, 'amber')}{(() => { const g = tesseraGia(form.stagione, form.id); return g ? <span className="text-[11px] font-semibold text-emerald-700">✓ già pagata il {formatDate(g.data)} · una sola volta a stagione</span> : <span className="text-[11px] text-slate-400">quota fissa {fmtEuro(QUOTA_TESSERA)} · una sola volta a stagione</span>; })()}</>)}
                       {riga('Corsi', corsi.length ? corsi.map(c => chip(c)) : <span className="text-xs text-slate-400 italic">nessun corso in questa stagione</span>)}
                       {riga('Altro', CAUSALI_PAG.map(c => chip(c)))}
                       {conPeriodo.length > 0 && (
