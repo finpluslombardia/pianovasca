@@ -1590,7 +1590,6 @@
 
     // --- PAGAMENTI: registro dei pagamenti di una persona, diviso per stagione (salvato nell'archivio soci, quindi nei backup) ---
     const METODI_PAG = ['Carta / POS', 'Contanti', 'Bonifico', 'Satispay', 'Altro'];
-    const QUOTA_TESSERA = 20;   // quota fissa di iscrizione / tessera (€)
     const TESSERA_VOCE = 'Iscrizione / tessera';              // quota obbligatoria per partecipare: pagamento sempre a parte
     const CAUSALI_PAG = ['Quota corso', 'Lezioni private', 'Altro']; // voci generiche (oltre a tessera e ai corsi della persona)
     // voci di un pagamento: più d'una per pagamento (i vecchi pagamenti avevano una sola 'causale')
@@ -1615,24 +1614,21 @@
         return e.primo && e.secondo ? 'annuale' : e.primo ? 'primo' : e.secondo ? 'secondo' : 'annuale';
       };
       const tesseraGia = (st, escludiId) => lista.find(x => x.stagione === st && x.id !== escludiId && vociPag(x).includes(TESSERA_VOCE));   // la quota d'iscrizione si paga una sola volta a stagione
-      const nuovo = () => ({ id: '', stagione: stagioneCorrente, data: toYMD(new Date()), importo: '', causali: [corsoExtra || 'Quota corso'], periodi: corsoExtra ? { [corsoExtra]: suggerito(corsoExtra, stagioneCorrente, '') } : {}, note: '' });
+      const nuovo = () => ({ id: '', stagione: stagioneCorrente, data: toYMD(new Date()), causali: [corsoExtra || 'Quota corso'], periodi: corsoExtra ? { [corsoExtra]: suggerito(corsoExtra, stagioneCorrente, '') } : {}, note: '' });
       const [form, setForm] = useState(null);
       const [errore, setErrore] = useState('');
       const tuttiSt = Array.from(new Set([...(stagioni || []), stagioneCorrente, ...lista.map(x => x.stagione)].filter(Boolean))).sort().reverse();
       const perStagione = (st) => lista.filter(x => x.stagione === st).sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
-      const totale = (arr) => arr.reduce((t, x) => t + (Number(x.importo) || 0), 0);
       const inCorso = perStagione(stagioneCorrente);
       const ultimo = lista.slice().sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))[0];
       const conferma = () => {
-        const imp = parseFloat(String(form.importo).replace(',', '.'));
-        if (!(imp > 0)) { setErrore('Inserisci un importo maggiore di zero.'); return; }
         if (!form.data) { setErrore('Inserisci la data del pagamento.'); return; }
         if (!form.causali || form.causali.length === 0) { setErrore('Seleziona almeno una voce.'); return; }
         const gia = form.causali.includes(TESSERA_VOCE) ? tesseraGia(form.stagione, form.id) : null;
         if (gia) { setErrore(`La quota d'iscrizione ${form.stagione} risulta già pagata il ${formatDate(gia.data)}: si paga una sola volta a stagione.`); return; }
         const { causale: _vecchia, ...resto } = form;
         const periodi = {}; (form.causali || []).forEach(c => { if (c !== TESSERA_VOCE && !CAUSALI_PAG.includes(c)) periodi[c] = (form.periodi && form.periodi[c]) || 'annuale'; });
-        onSalva({ ...resto, periodi, causali: form.causali, importo: Math.round(imp * 100) / 100, note: (form.note || '').trim() });
+        onSalva({ ...resto, periodi, causali: form.causali, note: (form.note || '').trim() });
         setForm(null); setErrore('');
       };
       const inp = "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-white";
@@ -1655,9 +1651,9 @@
             </div>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Kpi titolo={`Stagione ${stagioneCorrente}`} valore={fmtEuro(totale(inCorso))} sotto={`${inCorso.length} ${inCorso.length === 1 ? 'pagamento' : 'pagamenti'}`} tono="bg-emerald-50 border-emerald-200 text-emerald-900" />
-            <Kpi titolo="Totale complessivo" valore={fmtEuro(totale(lista))} sotto={`${lista.length} ${lista.length === 1 ? 'pagamento' : 'pagamenti'} in tutte le stagioni`} tono="bg-white border-slate-200 text-slate-800" />
-            <Kpi titolo="Ultimo pagamento" valore={ultimo ? formatDate(ultimo.data) : '—'} sotto={ultimo ? `${fmtEuro(ultimo.importo)} · ${vociPag(ultimo).join(' + ')}` : 'Nessun pagamento registrato'} tono="bg-white border-slate-200 text-slate-800" />
+            <Kpi titolo={`Stagione ${stagioneCorrente}`} valore={String(inCorso.length)} sotto={inCorso.length === 1 ? 'pagamento registrato' : 'pagamenti registrati'} tono="bg-emerald-50 border-emerald-200 text-emerald-900" />
+            <Kpi titolo="Totale registrati" valore={String(lista.length)} sotto={lista.length === 1 ? 'pagamento in tutte le stagioni' : 'pagamenti in tutte le stagioni'} tono="bg-white border-slate-200 text-slate-800" />
+            <Kpi titolo="Ultimo pagamento" valore={ultimo ? formatDate(ultimo.data) : '—'} sotto={ultimo ? vociPag(ultimo).join(' + ') : 'Nessun pagamento registrato'} tono="bg-white border-slate-200 text-slate-800" />
           </div>
 
           {!form && slot && ReactDOM.createPortal(
@@ -1667,19 +1663,17 @@
               <div className="flex items-baseline justify-between mb-4">
                 <div className="text-base font-bold text-slate-800">{form.id ? 'Modifica pagamento' : 'Nuovo pagamento'}</div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><label className={lbl}>Stagione</label>
                   <select value={form.stagione} onChange={e => {
                       const st = e.target.value;
                       if (form.causali.includes(TESSERA_VOCE) && tesseraGia(st, form.id)) {   // nella nuova stagione la tessera è già pagata: la tolgo
-                        const cur = parseFloat(String(form.importo).replace(',', '.')) || 0, n = cur - QUOTA_TESSERA;
                         const causali = form.causali.filter(c => c !== TESSERA_VOCE);
-                        return setForm({ ...form, stagione: st, causali: causali.length ? causali : ['Quota corso'], importo: n > 0 ? String(n).replace('.', ',') : '' });
+                        return setForm({ ...form, stagione: st, causali: causali.length ? causali : ['Quota corso'] });
                       }
                       setForm({ ...form, stagione: st });
                     }} className={inp}>{tuttiSt.map(st => <option key={st} value={st}>{st}</option>)}</select></div>
                 <div><label className={lbl}>Data</label><input type="date" value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} className={inp} /></div>
-                <div><label className={lbl}>Importo (€)</label><input type="text" inputMode="decimal" placeholder="0,00" value={form.importo} onChange={e => setForm({ ...form, importo: e.target.value })} className={inp + ' font-bold text-base'} autoFocus /></div>
               </div>
 
               <div className="mt-5">
@@ -1687,11 +1681,7 @@
                 {(() => {
                   const corsi = Array.from(new Set([...(corsiDi ? corsiDi(form.stagione) : []), ...(corsoExtra && form.stagione === stagioneCorrente ? [corsoExtra] : [])]));
                   const alterna = (v, on) => {
-                    if (v === TESSERA_VOCE) {   // la quota fissa (20 €) si somma / toglie dall'importo
-                      const cur = parseFloat(String(form.importo).replace(',', '.')) || 0;
-                      const nuovoImp = on ? cur - QUOTA_TESSERA : cur + QUOTA_TESSERA;
-                      return setForm({ ...form, causali: on ? form.causali.filter(c => c !== TESSERA_VOCE) : [...form.causali, TESSERA_VOCE], importo: nuovoImp > 0 ? String(Math.round(nuovoImp * 100) / 100).replace('.', ',') : '' });
-                    }
+                    if (v === TESSERA_VOCE) return setForm({ ...form, causali: on ? form.causali.filter(c => c !== TESSERA_VOCE) : [...form.causali, TESSERA_VOCE] });
                     const periodi = { ...(form.periodi || {}) };
                     if (on) delete periodi[v]; else if (!CAUSALI_PAG.includes(v)) periodi[v] = suggerito(v, form.stagione, form.id);
                     setForm({ ...form, causali: on ? form.causali.filter(c => c !== v) : [...form.causali, v], periodi });
@@ -1709,7 +1699,7 @@
                   const conPeriodo = form.causali.filter(c => c !== TESSERA_VOCE && !CAUSALI_PAG.includes(c));
                   return (
                     <div className="flex flex-col gap-2.5 mt-1">
-                      {riga('Iscrizione', <>{chip(TESSERA_VOCE, 'amber')}{(() => { const g = tesseraGia(form.stagione, form.id); return g ? <span className="text-[11px] font-semibold text-emerald-700">✓ già pagata il {formatDate(g.data)} · una sola volta a stagione</span> : <span className="text-[11px] text-slate-400">quota fissa {fmtEuro(QUOTA_TESSERA)} · una sola volta a stagione</span>; })()}</>)}
+                      {riga('Iscrizione', <>{chip(TESSERA_VOCE, 'amber')}{(() => { const g = tesseraGia(form.stagione, form.id); return g ? <span className="text-[11px] font-semibold text-emerald-700">✓ già pagata il {formatDate(g.data)} · una sola volta a stagione</span> : <span className="text-[11px] text-slate-400">quota obbligatoria · una sola volta a stagione</span>; })()}</>)}
                       {riga('Corsi', corsi.length ? corsi.map(c => chip(c)) : <span className="text-xs text-slate-400 italic">nessun corso in questa stagione</span>)}
                       {riga('Altro', CAUSALI_PAG.map(c => chip(c)))}
                       {conPeriodo.length > 0 && (
@@ -1763,21 +1753,20 @@
                 <div className="px-4 py-3 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center gap-2">
                   <h4 className="font-bold text-slate-800">Stagione {st}</h4>
                   {st === stagioneCorrente && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold uppercase">in corso</span>}
-                  <span className="ml-auto text-sm text-slate-500">{righe.length} {righe.length === 1 ? 'pagamento' : 'pagamenti'} · <b className="text-slate-800">{fmtEuro(totale(righe))}</b></span>
+                  <span className="ml-auto text-sm text-slate-500">{righe.length} {righe.length === 1 ? 'pagamento' : 'pagamenti'}</span>
                 </div>
                 {righe.length === 0
                   ? <div className="px-4 py-5 text-sm text-slate-400 italic">Nessun pagamento registrato in questa stagione.</div>
                   : <div className="overflow-x-auto"><table className="w-full text-sm min-w-[520px]">
-                      <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="px-4 py-2 font-bold">Data</th><th className="px-2 py-2 font-bold">Voci</th><th className="px-2 py-2 font-bold">Note</th><th className="px-2 py-2 font-bold text-right">Importo</th><th className="px-3 py-2 w-24"></th></tr></thead>
+                      <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="px-4 py-2 font-bold">Data</th><th className="px-2 py-2 font-bold">Voci</th><th className="px-2 py-2 font-bold">Note</th><th className="px-3 py-2 w-24"></th></tr></thead>
                       <tbody>{righe.map(x => (
                         <tr key={x.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50">
                           <td className="px-4 py-2.5 whitespace-nowrap text-slate-700">{formatDate(x.data)}</td>
                           <td className="px-2 py-2.5"><div className="flex flex-wrap gap-1">{vociPag(x).length ? vociPag(x).map(v => <span key={v} className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${v === TESSERA_VOCE ? 'bg-amber-50 text-amber-800' : (v === 'Quota corso' || CAUSALI_PAG.includes(v)) ? 'bg-slate-100 text-slate-700' : 'bg-emerald-50 text-emerald-800'}`}>{v}{x.periodi && x.periodi[v] ? ` · ${(PERIODI_PAG.find(q => q[0] === x.periodi[v]) || [])[1] || ''}` : ''}</span>) : '—'}</div></td>
                           <td className="px-2 py-2.5 text-slate-500 text-xs">{x.note || ''}</td>
-                          <td className="px-2 py-2.5 text-right font-bold text-slate-900 whitespace-nowrap">{fmtEuro(x.importo)}</td>
                           <td className="px-3 py-2.5"><div className="flex justify-end gap-1.5">
-                            <button type="button" title="Modifica" onClick={() => { setForm({ ...x, causali: vociPag(x), importo: String(x.importo).replace('.', ',') }); setErrore(''); }} className="text-blue-500 hover:text-blue-700 p-1.5 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"><EditIcon size={15}/></button>
-                            <button type="button" title="Elimina" onClick={() => { if (window.confirm(`Eliminare il pagamento di ${fmtEuro(x.importo)} del ${formatDate(x.data)}?`)) onElimina(x.id); }} className="text-red-500 hover:text-red-700 p-1.5 bg-red-50 hover:bg-red-100 rounded-md transition-colors"><Trash2Icon size={15}/></button>
+                            <button type="button" title="Modifica" onClick={() => { setForm({ ...x, causali: vociPag(x), }); setErrore(''); }} className="text-blue-500 hover:text-blue-700 p-1.5 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"><EditIcon size={15}/></button>
+                            <button type="button" title="Elimina" onClick={() => { if (window.confirm(`Eliminare il pagamento del ${formatDate(x.data)} (${vociPag(x).join(' + ') || 'senza voci'})?`)) onElimina(x.id); }} className="text-red-500 hover:text-red-700 p-1.5 bg-red-50 hover:bg-red-100 rounded-md transition-colors"><Trash2Icon size={15}/></button>
                           </div></td>
                         </tr>))}</tbody>
                     </table></div>}
