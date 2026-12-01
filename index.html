@@ -1590,14 +1590,31 @@
 
     // --- PAGAMENTI: registro dei pagamenti di una persona, diviso per stagione (salvato nell'archivio soci, quindi nei backup) ---
     const METODI_PAG = ['Carta / POS', 'Contanti', 'Bonifico', 'Satispay', 'Altro'];
+    const QUOTA_TESSERA = 20;   // quota fissa di iscrizione / tessera (€)
     const TESSERA_VOCE = 'Iscrizione / tessera';              // quota obbligatoria per partecipare: pagamento sempre a parte
     const CAUSALI_PAG = ['Quota corso', 'Lezioni private', 'Altro']; // voci generiche (oltre a tessera e ai corsi della persona)
     // voci di un pagamento: più d'una per pagamento (i vecchi pagamenti avevano una sola 'causale')
     const vociPag = (x) => (x && Array.isArray(x.causali) && x.causali.length) ? x.causali : (x && x.causale ? [x.causale] : []);
     const fmtEuro = (n) => (Number(n) || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
-    const PagamentiPanel = ({ pagamenti, stagioni, stagioneCorrente, onSalva, onElimina, corsiDi, corsoExtra, controlli }) => {
+    // periodo coperto dal pagamento di un corso (come nell'iscrizione): primo periodo, intero anno, secondo periodo
+    const PERIODI_PAG = [['primo', 'Primo periodo'], ['annuale', 'Intero anno'], ['secondo', 'Secondo periodo']];
+    const coperturaPag = (x, corso) => {
+      if (!vociPag(x).includes(corso)) return null;
+      const per = x.periodi && x.periodi[corso];
+      return per === 'primo' ? { p: 1, s: 0 } : per === 'secondo' ? { p: 0, s: 1 } : { p: 1, s: 1 };   // senza periodo: tutto l'anno
+    };
+    const labCopertura = (c) => c.p && c.s ? 'Intero anno' : c.p ? 'Primo periodo' : 'Secondo periodo';
+    const PagamentiPanel = ({ pagamenti, stagioni, stagioneCorrente, onSalva, onElimina, corsiDi, corsoExtra, controlli, slot, iscrittoDi }) => {
       const lista = Array.isArray(pagamenti) ? pagamenti : [];
-      const nuovo = () => ({ id: '', stagione: stagioneCorrente, data: toYMD(new Date()), importo: '', metodo: 'Carta / POS', causali: [corsoExtra || 'Quota corso'], note: '' });
+      const pagatoCorso = (corso, st, escludiId) => lista.filter(x => x.stagione === st && x.id !== escludiId).reduce((c, x) => { const k = coperturaPag(x, corso); return k ? { p: c.p || k.p, s: c.s || k.s } : c; }, { p: 0, s: 0 });
+      const suggerito = (corso, st, escludiId) => {
+        const e = iscrittoDi ? iscrittoDi(corso, st) : null; if (!e) return 'annuale';
+        const pg = pagatoCorso(corso, st, escludiId);
+        const np = e.primo && !pg.p, ns = e.secondo && !pg.s;
+        if (np && ns) return 'annuale'; if (np) return 'primo'; if (ns) return 'secondo';
+        return e.primo && e.secondo ? 'annuale' : e.primo ? 'primo' : e.secondo ? 'secondo' : 'annuale';
+      };
+      const nuovo = () => ({ id: '', stagione: stagioneCorrente, data: toYMD(new Date()), importo: '', metodo: 'Carta / POS', causali: [corsoExtra || 'Quota corso'], periodi: corsoExtra ? { [corsoExtra]: suggerito(corsoExtra, stagioneCorrente, '') } : {}, note: '' });
       const [form, setForm] = useState(null);
       const [errore, setErrore] = useState('');
       const tuttiSt = Array.from(new Set([...(stagioni || []), stagioneCorrente, ...lista.map(x => x.stagione)].filter(Boolean))).sort().reverse();
@@ -1611,7 +1628,8 @@
         if (!form.data) { setErrore('Inserisci la data del pagamento.'); return; }
         if (!form.causali || form.causali.length === 0) { setErrore('Seleziona almeno una voce.'); return; }
         const { causale: _vecchia, ...resto } = form;
-        onSalva({ ...resto, causali: form.causali, importo: Math.round(imp * 100) / 100, note: (form.note || '').trim() });
+        const periodi = {}; (form.causali || []).forEach(c => { if (c !== TESSERA_VOCE && !CAUSALI_PAG.includes(c)) periodi[c] = (form.periodi && form.periodi[c]) || 'annuale'; });
+        onSalva({ ...resto, periodi, causali: form.causali, importo: Math.round(imp * 100) / 100, note: (form.note || '').trim() });
         setForm(null); setErrore('');
       };
       const inp = "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-white";
@@ -1629,7 +1647,7 @@
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
               <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-2">Regolarità · stagione {stagioneCorrente}</div>
               <div className="flex flex-wrap gap-2">{controlli.map(c => (
-                <span key={c.label} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold border ${c.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-700'}`}>{c.ok ? '✓' : '✗'} {c.label}{c.ok ? '' : ' · non pagata'}</span>
+                <span key={c.label} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold border ${!c.ok ? 'bg-red-50 border-red-200 text-red-700' : c.warn ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>{!c.ok ? '✗' : c.warn ? '⚠' : '✓'} {c.label}{c.ok ? (c.nota ? ` · ${c.nota}` : '') : ` · ${c.nota || 'non pagata'}`}</span>
               ))}</div>
             </div>
           )}
@@ -1639,9 +1657,8 @@
             <Kpi titolo="Ultimo pagamento" valore={ultimo ? formatDate(ultimo.data) : '—'} sotto={ultimo ? `${fmtEuro(ultimo.importo)} · ${vociPag(ultimo).join(' + ')}` : 'Nessun pagamento registrato'} tono="bg-white border-slate-200 text-slate-800" />
           </div>
 
-          {!form && (
-            <div><button type="button" onClick={() => { setForm(nuovo()); setErrore(''); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition-colors"><span className="text-lg leading-none">+</span> Registra pagamento</button></div>
-          )}
+          {!form && slot && ReactDOM.createPortal(
+            <button type="button" onClick={() => { setForm(nuovo()); setErrore(''); }} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition-colors"><span className="text-lg leading-none">+</span> Nuovo pagamento</button>, slot)}
           {form && (
             <div className="bg-white rounded-xl border border-emerald-200 shadow-sm p-4">
               <div className="font-bold text-slate-800 mb-3">{form.id ? 'Modifica pagamento' : 'Nuovo pagamento'}</div>
@@ -1657,9 +1674,11 @@
                     const corsi = Array.from(new Set([...(corsiDi ? corsiDi(form.stagione) : []), ...(corsoExtra && form.stagione === stagioneCorrente ? [corsoExtra] : [])]));
                     const tessera = form.causali.includes(TESSERA_VOCE);
                     const alterna = (v, on) => {
-                      if (v === TESSERA_VOCE) return setForm({ ...form, causali: on ? [] : [TESSERA_VOCE] });   // la tessera è un pagamento a parte
+                      if (v === TESSERA_VOCE) return setForm({ ...form, causali: on ? [] : [TESSERA_VOCE], importo: on ? (Number(String(form.importo).replace(',', '.')) === QUOTA_TESSERA ? '' : form.importo) : QUOTA_TESSERA });   // la tessera è un pagamento a parte
                       const resto = form.causali.filter(c => c !== TESSERA_VOCE);
-                      setForm({ ...form, causali: on ? resto.filter(c => c !== v) : [...resto, v] });
+                      const periodi = { ...(form.periodi || {}) };
+                      if (on) delete periodi[v]; else if (!CAUSALI_PAG.includes(v)) periodi[v] = suggerito(v, form.stagione, form.id);
+                      setForm({ ...form, causali: on ? resto.filter(c => c !== v) : [...resto, v], periodi });
                     };
                     const chip = (v, tono) => {
                       const on = form.causali.includes(v);
@@ -1669,6 +1688,32 @@
                       <div className="flex flex-col gap-2.5">
                         <div className="flex flex-wrap items-center gap-2">{chip(TESSERA_VOCE, 'amber')}<span className="text-xs text-slate-400">quota obbligatoria: va registrata come pagamento a parte</span></div>
                         <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-slate-400 uppercase w-14 shrink-0">Corsi</span>{corsi.length ? corsi.map(c => chip(c)) : <span className="text-xs text-slate-400 italic">la persona non risulta iscritta a corsi in questa stagione</span>}</div>
+                        {form.causali.filter(c => c !== TESSERA_VOCE && !CAUSALI_PAG.includes(c)).map(c => {
+                          const sel = (form.periodi && form.periodi[c]) || 'annuale';
+                          const e = iscrittoDi ? iscrittoDi(c, form.stagione) : null;
+                          const pg = pagatoCorso(c, form.stagione, form.id);
+                          const cop = sel === 'primo' ? { p: 1, s: 0 } : sel === 'secondo' ? { p: 0, s: 1 } : { p: 1, s: 1 };
+                          const avvisi = [];
+                          if (e) {
+                            if (cop.p && !e.primo) avvisi.push('non risulta iscritto al primo periodo');
+                            if (cop.s && !e.secondo) avvisi.push('non risulta iscritto al secondo periodo');
+                            if (e.primo && !cop.p && !pg.p) avvisi.push('il primo periodo resta da pagare');
+                            if (e.secondo && !cop.s && !pg.s) avvisi.push('il secondo periodo resta da pagare');
+                          }
+                          if ((cop.p && pg.p) || (cop.s && pg.s)) avvisi.push('periodo già pagato in un altro pagamento');
+                          return (
+                            <div key={c} className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 flex flex-col gap-1.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-bold text-emerald-900 mr-1">{c}</span>
+                                <div className="inline-flex rounded-lg overflow-hidden border border-emerald-300">
+                                  {PERIODI_PAG.map(([id, lab]) => <button key={id} type="button" aria-pressed={sel === id} onClick={() => setForm({ ...form, periodi: { ...(form.periodi || {}), [c]: id } })} className={`px-3 py-1.5 text-xs font-bold transition-colors ${sel === id ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600 hover:bg-emerald-100'}`}>{lab}</button>)}
+                                </div>
+                              </div>
+                              <div className="text-xs text-slate-500">{e ? <>Iscritto: <b className="text-slate-700">{e.primo && e.secondo ? 'Intero anno' : e.primo ? 'Primo periodo' : e.secondo ? 'Secondo periodo' : 'fuori dai periodi'}</b> ({e.date})</> : 'Date di iscrizione non disponibili per questo corso.'}</div>
+                              {avvisi.map(a => <div key={a} className="text-xs font-semibold text-amber-700">⚠ {a}</div>)}
+                            </div>
+                          );
+                        })}
                         <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-slate-400 uppercase w-14 shrink-0">Altro</span>{CAUSALI_PAG.map(c => chip(c))}</div>
                       </div>
                     );
@@ -1700,7 +1745,7 @@
                       <tbody>{righe.map(x => (
                         <tr key={x.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50">
                           <td className="px-4 py-2.5 whitespace-nowrap text-slate-700">{formatDate(x.data)}</td>
-                          <td className="px-2 py-2.5"><div className="flex flex-wrap gap-1">{vociPag(x).length ? vociPag(x).map(v => <span key={v} className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${v === TESSERA_VOCE ? 'bg-amber-50 text-amber-800' : (v === 'Quota corso' || CAUSALI_PAG.includes(v)) ? 'bg-slate-100 text-slate-700' : 'bg-emerald-50 text-emerald-800'}`}>{v}</span>) : '—'}</div></td>
+                          <td className="px-2 py-2.5"><div className="flex flex-wrap gap-1">{vociPag(x).length ? vociPag(x).map(v => <span key={v} className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${v === TESSERA_VOCE ? 'bg-amber-50 text-amber-800' : (v === 'Quota corso' || CAUSALI_PAG.includes(v)) ? 'bg-slate-100 text-slate-700' : 'bg-emerald-50 text-emerald-800'}`}>{v}{x.periodi && x.periodi[v] ? ` · ${(PERIODI_PAG.find(q => q[0] === x.periodi[v]) || [])[1] || ''}` : ''}</span>) : '—'}</div></td>
                           <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{x.metodo || '—'}</td>
                           <td className="px-2 py-2.5 text-slate-500 text-xs">{x.note || ''}</td>
                           <td className="px-2 py-2.5 text-right font-bold text-slate-900 whitespace-nowrap">{fmtEuro(x.importo)}</td>
@@ -3125,6 +3170,7 @@
       const [msgCorso, setMsgCorso] = useState(false); // finestra "Scrivi a tutto il corso" (sul corso aperto in editModal)
       const [schedaSocio, setSchedaSocio] = useState(null); // partecipante di cui mostrare la scheda anagrafica
       const [schedaTab, setSchedaTab] = useState('corsi'); // scheda aperta: 'corsi', 'pagamenti' o 'messaggi'
+      const [pagSlot1, setPagSlot1] = useState(null); const [pagSlot2, setPagSlot2] = useState(null);
       const [pagamentiDi, setPagamentiDi] = useState(null); // { nome, corso }: persona (e corso) di cui si mostra il registro pagamenti (dal tasto € nei corsi)
       // nome con cui un corso compare tra le voci di pagamento (es. "Aquafitness - Aquagym")
       const nomeCorsoPag = (attId, liv) => {
@@ -3143,10 +3189,41 @@
           return Array.from(set).sort();
       };
       // regolare = tessera pagata (pagamento a parte) + quota del corso pagata nella stagione in corso
+      // periodi (primo / secondo) in cui la persona risulta iscritta a un corso, ricavati dalle date di iscrizione
+      const iscrittoCorso = (key, st, corso) => {
+          const m = String(st).match(/(\d{4})/); const shift = (m ? Number(m[1]) : 2026) - 2026;
+          const sh = (y) => `${Number(y.slice(0, 4)) + shift}${y.slice(4)}`;
+          const pr = [sh(PRESET_ISCRIZIONI[0].inizio), sh(PRESET_ISCRIZIONI[0].fine)], se = [sh(PRESET_ISCRIZIONI[2].inizio), sh(PRESET_ISCRIZIONI[2].fine)];
+          let primo = false, secondo = false; const date = new Set();
+          Object.values((tuttiPiani && tuttiPiani[st]) || {}).forEach(cell => {
+              if (!cell || !Array.isArray(cell.partecipanti) || nomeCorsoPag(cell.id, cell.livello) !== corso) return;
+              const part = cell.partecipanti.find(x => x && (x.nome || '').toLowerCase().trim() === key); if (!part) return;
+              (part.iscrizioni || []).forEach(r => {
+                  if (!r || !r.inizio || !r.fine) return;
+                  date.add(`${formatDate(r.inizio)} - ${formatDate(r.fine)}`);
+                  if (r.inizio <= pr[1] && r.fine >= pr[0]) primo = true;
+                  if (r.inizio <= se[1] && r.fine >= se[0]) secondo = true;
+              });
+          });
+          return date.size ? { primo, secondo, date: Array.from(date).join(', ') } : null;
+      };
+      // regolare = tessera pagata (pagamento a parte) + corso pagato per i periodi in cui la persona è iscritta
       const controlliPagamenti = (key, corsi) => {
           const inSt = (((archivioSoci[key] || {}).pagamenti) || []).filter(x => x.stagione === stagioneSelezionata);
           const ha = (v) => inSt.some(x => vociPag(x).includes(v));
-          return [{ label: TESSERA_VOCE, ok: ha(TESSERA_VOCE) }, ...corsi.map(c => ({ label: c, ok: ha(c) }))];
+          const perCorso = (c) => {
+              let paid = { p: 0, s: 0 };
+              inSt.forEach(x => { const k = coperturaPag(x, c); if (k) paid = { p: paid.p || k.p, s: paid.s || k.s }; });
+              if (!paid.p && !paid.s) return { label: c, ok: false, nota: 'non pagata' };
+              const lab = labCopertura(paid); const e = iscrittoCorso(key, stagioneSelezionata, c);
+              if (!e) return { label: c, ok: true, nota: lab };
+              const manca = []; if (e.primo && !paid.p) manca.push('primo periodo'); if (e.secondo && !paid.s) manca.push('secondo periodo');
+              if (manca.length) return { label: c, ok: false, nota: `pagato: ${lab.toLowerCase()} · manca il ${manca.join(' e ')}` };
+              const extra = []; if (paid.p && !e.primo) extra.push('primo periodo'); if (paid.s && !e.secondo) extra.push('secondo periodo');
+              if (extra.length) return { label: c, ok: true, warn: true, nota: `${lab} · ma non risulta iscritto al ${extra.join(' e ')}` };
+              return { label: c, ok: true, nota: lab };
+          };
+          return [{ label: TESSERA_VOCE, ok: ha(TESSERA_VOCE) }, ...corsi.map(perCorso)];
       };
       useEffect(() => { setSchedaTab('corsi'); }, [schedaSocio && schedaSocio.nome]);
       const [showAddForm, setShowAddForm] = useState(false);
@@ -6868,7 +6945,7 @@
                       {schedaTab === 'pagamenti' && (
                         <PagamentiPanel pagamenti={pagList} stagioni={stagioni} stagioneCorrente={stagioneSelezionata}
                           corsiDi={(st) => corsiPersonaStagione(key, st)} controlli={controlliPagamenti(key, corsiPersonaStagione(key, stagioneSelezionata))}
-                          onSalva={(pag) => salvaPagamento(key, schedaSocio.nome, pag)} onElimina={(id) => eliminaPagamento(key, id)} />
+                          slot={pagSlot1} iscrittoDi={(c, st) => iscrittoCorso(key, st, c)} onSalva={(pag) => salvaPagamento(key, schedaSocio.nome, pag)} onElimina={(id) => eliminaPagamento(key, id)} />
                       )}
                       {schedaTab === 'messaggi' && (
                         <div className="flex flex-col gap-2">
@@ -6891,6 +6968,7 @@
                     </section>
                   </div>
                   <div className="px-6 py-3 border-t border-slate-200 flex justify-end gap-2 bg-white">
+                    <div ref={setPagSlot1} className="mr-auto"></div>
                     {schedaSocio._daPrivate && <button onClick={() => modificaAnagraficaDaScheda(schedaSocio)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors"><EditIcon size={15}/> Modifica anagrafica</button>}
                     <button onClick={() => setSchedaSocio(null)} className="px-4 py-2 rounded-lg font-bold text-slate-600 hover:bg-slate-200 transition-colors">Chiudi</button>
                   </div>
@@ -6913,11 +6991,12 @@
                   </div>
                   <div className="flex-1 overflow-y-auto p-6 bg-slate-50">
                     <PagamentiPanel pagamenti={pag} stagioni={stagioni} stagioneCorrente={stagioneSelezionata}
-                      corsiDi={(st) => corsiPersonaStagione(key, st)} corsoExtra={pagamentiDi.corso}
+                      corsiDi={(st) => corsiPersonaStagione(key, st)} corsoExtra={pagamentiDi.corso} slot={pagSlot2} iscrittoDi={(c, st) => iscrittoCorso(key, st, c)}
                       controlli={controlliPagamenti(key, Array.from(new Set([...(pagamentiDi.corso ? [pagamentiDi.corso] : []), ...corsiPersonaStagione(key, stagioneSelezionata)])))}
                       onSalva={(p) => salvaPagamento(key, nomeP, p)} onElimina={(id) => eliminaPagamento(key, id)} />
                   </div>
                   <div className="px-6 py-3 border-t border-slate-200 flex justify-end bg-white">
+                    <div ref={setPagSlot2} className="mr-auto"></div>
                     <button onClick={() => setPagamentiDi(null)} className="px-4 py-2 rounded-lg font-bold text-slate-600 hover:bg-slate-200 transition-colors">Chiudi</button>
                   </div>
                 </div>
@@ -9014,7 +9093,7 @@
                                   const nomeCorso = nomeCorsoPag(editModal.attivitaId, editModal.livello);
                                   const ctrl = controlliPagamenti((p.nome || '').toLowerCase().trim(), nomeCorso ? [nomeCorso] : []);
                                   const regolare = ctrl.every(c => c.ok);
-                                  const manca = ctrl.filter(c => !c.ok).map(c => c.label === TESSERA_VOCE ? 'iscrizione / tessera' : `quota ${c.label}`).join(' e ');
+                                  const manca = ctrl.filter(c => !c.ok).map(c => c.label === TESSERA_VOCE ? 'iscrizione / tessera' : `${c.label} (${c.nota})`).join(' e ');
                                   return <button type="button" onClick={() => setPagamentiDi({ nome: p.nome, corso: nomeCorso })} title={regolare ? `Pagamenti regolari · stagione ${stagioneSelezionata}` : `Pagamenti · manca: ${manca}`} className={`transition-colors p-1.5 rounded-md ${regolare ? 'text-emerald-600 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100' : 'text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100'}`}><EuroIcon size={16}/></button>;
                                 })()}
                                 {(() => { const num = numeroPerWhatsapp(p.telefono); return num
