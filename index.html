@@ -1633,7 +1633,7 @@
         setForm(null); setErrore('');
       };
       const inp = "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-white";
-      const lbl = "block text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-1";
+      const lbl = "block text-xs font-semibold text-slate-500 mb-1.5 ml-1";
       const Kpi = ({ titolo, valore, sotto, tono }) => (
         <div className={`rounded-xl border p-4 flex flex-col gap-0.5 ${tono}`}>
           <div className="text-[11px] font-bold uppercase tracking-wide opacity-70">{titolo}</div>
@@ -1660,73 +1660,85 @@
           {!form && slot && ReactDOM.createPortal(
             <button type="button" onClick={() => { setForm(nuovo()); setErrore(''); }} className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition-colors"><span className="text-lg leading-none">+</span> Nuovo pagamento</button>, slot)}
           {form && (
-            <div className="bg-white rounded-xl border border-emerald-200 shadow-sm p-4">
-              <div className="font-bold text-slate-800 mb-3">{form.id ? 'Modifica pagamento' : 'Nuovo pagamento'}</div>
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
-                <div className="md:col-span-2"><label className={lbl}>Stagione</label>
+            <div className="rounded-2xl p-5 sm:p-6 bg-white/15 border border-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,.9),0_10px_30px_-14px_rgba(30,58,95,.3)]">
+              <div className="flex items-baseline justify-between mb-4">
+                <div className="text-base font-bold text-slate-800">{form.id ? 'Modifica pagamento' : 'Nuovo pagamento'}</div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div><label className={lbl}>Stagione</label>
                   <select value={form.stagione} onChange={e => setForm({ ...form, stagione: e.target.value })} className={inp}>{tuttiSt.map(st => <option key={st} value={st}>{st}</option>)}</select></div>
-                <div className="md:col-span-2"><label className={lbl}>Data</label><input type="date" value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} className={inp} /></div>
-                <div className="md:col-span-2"><label className={lbl}>Importo (€)</label><input type="text" inputMode="decimal" placeholder="0,00" value={form.importo} onChange={e => setForm({ ...form, importo: e.target.value })} className={inp} autoFocus /></div>
-                <div className="col-span-2 md:col-span-6"><label className={lbl}>Voci del pagamento</label>
-                  {(() => {
-                    const corsi = Array.from(new Set([...(corsiDi ? corsiDi(form.stagione) : []), ...(corsoExtra && form.stagione === stagioneCorrente ? [corsoExtra] : [])]));
-                    const tessera = form.causali.includes(TESSERA_VOCE);
-                    const alterna = (v, on) => {
-                      if (v === TESSERA_VOCE) {   // la quota fissa (20 €) si somma / toglie dall'importo
-                        const cur = parseFloat(String(form.importo).replace(',', '.')) || 0;
-                        const nuovoImp = on ? cur - QUOTA_TESSERA : cur + QUOTA_TESSERA;
-                        return setForm({ ...form, causali: on ? form.causali.filter(c => c !== TESSERA_VOCE) : [...form.causali, TESSERA_VOCE], importo: nuovoImp > 0 ? String(Math.round(nuovoImp * 100) / 100).replace('.', ',') : '' });
-                      }
-                      const resto = form.causali;
-                      const periodi = { ...(form.periodi || {}) };
-                      if (on) delete periodi[v]; else if (!CAUSALI_PAG.includes(v)) periodi[v] = suggerito(v, form.stagione, form.id);
-                      setForm({ ...form, causali: on ? resto.filter(c => c !== v) : [...resto, v], periodi });
-                    };
-                    const chip = (v, tono) => {
-                      const on = form.causali.includes(v);
-                      return <button key={v} type="button" onClick={() => alterna(v, on)} aria-pressed={on} className={`px-3.5 py-2 rounded-lg text-sm font-bold border transition-colors flex items-center gap-1.5 ${on ? (tono === 'amber' ? 'bg-amber-500 border-amber-500 text-white shadow-sm' : 'bg-emerald-600 border-emerald-600 text-white shadow-sm') : 'bg-white border-slate-300 text-slate-600 hover:bg-emerald-50 hover:border-emerald-300'}`}>{on && <span>✓</span>}{v}</button>;
-                    };
-                    return (
-                      <div className="flex flex-col gap-2.5">
-                        <div className="flex flex-wrap items-center gap-2">{chip(TESSERA_VOCE, 'amber')}<span className="text-xs text-slate-400">quota fissa di 20,00 € · si somma all'importo</span></div>
-                        <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-slate-400 uppercase w-14 shrink-0">Corsi</span>{corsi.length ? corsi.map(c => chip(c)) : <span className="text-xs text-slate-400 italic">la persona non risulta iscritta a corsi in questa stagione</span>}</div>
-                        {form.causali.filter(c => c !== TESSERA_VOCE && !CAUSALI_PAG.includes(c)).map(c => {
-                          const sel = (form.periodi && form.periodi[c]) || 'annuale';
-                          const e = iscrittoDi ? iscrittoDi(c, form.stagione) : null;
-                          const pg = pagatoCorso(c, form.stagione, form.id);
-                          const cop = sel === 'primo' ? { p: 1, s: 0 } : sel === 'secondo' ? { p: 0, s: 1 } : { p: 1, s: 1 };
-                          const avvisi = [];
-                          if (e) {
-                            if (cop.p && !e.primo) avvisi.push('non risulta iscritto al primo periodo');
-                            if (cop.s && !e.secondo) avvisi.push('non risulta iscritto al secondo periodo');
-                            if (e.primo && !cop.p && !pg.p) avvisi.push('il primo periodo resta da pagare');
-                            if (e.secondo && !cop.s && !pg.s) avvisi.push('il secondo periodo resta da pagare');
-                          }
-                          if ((cop.p && pg.p) || (cop.s && pg.s)) avvisi.push('periodo già pagato in un altro pagamento');
-                          return (
-                            <div key={c} className="rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 flex flex-col gap-1.5">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-bold text-emerald-900 mr-1">{c}</span>
-                                <div className="inline-flex rounded-lg overflow-hidden border border-emerald-300">
-                                  {PERIODI_PAG.map(([id, lab]) => <button key={id} type="button" aria-pressed={sel === id} onClick={() => setForm({ ...form, periodi: { ...(form.periodi || {}), [c]: id } })} className={`px-3 py-1.5 text-xs font-bold transition-colors ${sel === id ? 'bg-emerald-600 text-white' : 'bg-white text-slate-600 hover:bg-emerald-100'}`}>{lab}</button>)}
+                <div><label className={lbl}>Data</label><input type="date" value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} className={inp} /></div>
+                <div><label className={lbl}>Importo (€)</label><input type="text" inputMode="decimal" placeholder="0,00" value={form.importo} onChange={e => setForm({ ...form, importo: e.target.value })} className={inp + ' font-bold text-base'} autoFocus /></div>
+              </div>
+
+              <div className="mt-5">
+                <label className={lbl}>Voci del pagamento</label>
+                {(() => {
+                  const corsi = Array.from(new Set([...(corsiDi ? corsiDi(form.stagione) : []), ...(corsoExtra && form.stagione === stagioneCorrente ? [corsoExtra] : [])]));
+                  const alterna = (v, on) => {
+                    if (v === TESSERA_VOCE) {   // la quota fissa (20 €) si somma / toglie dall'importo
+                      const cur = parseFloat(String(form.importo).replace(',', '.')) || 0;
+                      const nuovoImp = on ? cur - QUOTA_TESSERA : cur + QUOTA_TESSERA;
+                      return setForm({ ...form, causali: on ? form.causali.filter(c => c !== TESSERA_VOCE) : [...form.causali, TESSERA_VOCE], importo: nuovoImp > 0 ? String(Math.round(nuovoImp * 100) / 100).replace('.', ',') : '' });
+                    }
+                    const periodi = { ...(form.periodi || {}) };
+                    if (on) delete periodi[v]; else if (!CAUSALI_PAG.includes(v)) periodi[v] = suggerito(v, form.stagione, form.id);
+                    setForm({ ...form, causali: on ? form.causali.filter(c => c !== v) : [...form.causali, v], periodi });
+                  };
+                  const chip = (v, tono) => {
+                    const on = form.causali.includes(v);
+                    const col = on ? (tono === 'amber' ? 'bg-amber-400/25 border-amber-500/50 text-amber-900' : 'bg-emerald-500/20 border-emerald-600/45 text-emerald-900') : 'bg-white/45 border-white/80 text-slate-600 hover:bg-white/75';
+                    return <button key={v} type="button" onClick={() => alterna(v, on)} aria-pressed={on} className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold border transition-all inline-flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,.85)] ${col}`}>{on && <span className="text-[11px] leading-none">✓</span>}{v}</button>;
+                  };
+                  const riga = (titolo, figli) => (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5"><span className="text-[11px] font-semibold text-slate-400 w-14 shrink-0">{titolo}</span>{figli}</div>
+                  );
+                  const conPeriodo = form.causali.filter(c => c !== TESSERA_VOCE && !CAUSALI_PAG.includes(c));
+                  return (
+                    <div className="flex flex-col gap-2.5 mt-1">
+                      {riga('Iscrizione', <>{chip(TESSERA_VOCE, 'amber')}<span className="text-[11px] text-slate-400">quota fissa {fmtEuro(QUOTA_TESSERA)}, si somma all'importo</span></>)}
+                      {riga('Corsi', corsi.length ? corsi.map(c => chip(c)) : <span className="text-xs text-slate-400 italic">nessun corso in questa stagione</span>)}
+                      {riga('Altro', CAUSALI_PAG.map(c => chip(c)))}
+                      {conPeriodo.length > 0 && (
+                        <div className="mt-1.5 rounded-2xl bg-white/35 border border-white/70 divide-y divide-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">
+                          {conPeriodo.map(c => {
+                            const sel = (form.periodi && form.periodi[c]) || 'annuale';
+                            const e = iscrittoDi ? iscrittoDi(c, form.stagione) : null;
+                            const pg = pagatoCorso(c, form.stagione, form.id);
+                            const cop = sel === 'primo' ? { p: 1, s: 0 } : sel === 'secondo' ? { p: 0, s: 1 } : { p: 1, s: 1 };
+                            const avvisi = [];
+                            if (e) {
+                              if (cop.p && !e.primo) avvisi.push('non risulta iscritto al primo periodo');
+                              if (cop.s && !e.secondo) avvisi.push('non risulta iscritto al secondo periodo');
+                              if (e.primo && !cop.p && !pg.p) avvisi.push('il primo periodo resta da pagare');
+                              if (e.secondo && !cop.s && !pg.s) avvisi.push('il secondo periodo resta da pagare');
+                            }
+                            if ((cop.p && pg.p) || (cop.s && pg.s)) avvisi.push('periodo già pagato in un altro pagamento');
+                            return (
+                              <div key={c} className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                                <div className="min-w-0">
+                                  <div className="text-sm font-bold text-slate-800 truncate">{c}</div>
+                                  <div className="text-[11px] text-slate-500">{e ? <>Iscritto: <span className="font-semibold text-slate-600">{e.primo && e.secondo ? 'intero anno' : e.primo ? 'primo periodo' : e.secondo ? 'secondo periodo' : 'fuori dai periodi'}</span> · {e.date}</> : 'Date di iscrizione non disponibili'}</div>
+                                  {avvisi.map(a => <div key={a} className="text-[11px] font-semibold text-amber-700 flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>{a}</div>)}
+                                </div>
+                                <div className="inline-flex p-0.5 rounded-full bg-slate-900/[0.06] shadow-[inset_0_1px_2px_rgba(30,58,95,.12)]">
+                                  {PERIODI_PAG.map(([id, lab]) => <button key={id} type="button" aria-pressed={sel === id} onClick={() => setForm({ ...form, periodi: { ...(form.periodi || {}), [c]: id } })} className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${sel === id ? 'bg-white text-emerald-800 shadow-[0_1px_4px_rgba(30,58,95,.22)]' : 'text-slate-500 hover:text-slate-700'}`}>{lab}</button>)}
                                 </div>
                               </div>
-                              <div className="text-xs text-slate-500">{e ? <>Iscritto: <b className="text-slate-700">{e.primo && e.secondo ? 'Intero anno' : e.primo ? 'Primo periodo' : e.secondo ? 'Secondo periodo' : 'fuori dai periodi'}</b> ({e.date})</> : 'Date di iscrizione non disponibili per questo corso.'}</div>
-                              {avvisi.map(a => <div key={a} className="text-xs font-semibold text-amber-700">⚠ {a}</div>)}
-                            </div>
-                          );
-                        })}
-                        <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-slate-400 uppercase w-14 shrink-0">Altro</span>{CAUSALI_PAG.map(c => chip(c))}</div>
-                      </div>
-                    );
-                  })()}
-                </div>
-                <div className="col-span-2 md:col-span-6"><label className={lbl}>Note (facoltative)</label><input type="text" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="es. primo periodo, ricevuta n. 123" className={inp} /></div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
+
+              <div className="mt-5"><label className={lbl}>Note (facoltative)</label><input type="text" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="es. ricevuta n. 123" className={inp} /></div>
               {errore && <div className="mt-3 text-sm text-red-600 font-semibold">{errore}</div>}
-              <div className="mt-4 flex justify-end gap-2">
-                <button type="button" onClick={() => { setForm(null); setErrore(''); }} className="px-4 py-2 rounded-lg font-bold text-slate-600 hover:bg-slate-100 transition-colors">Annulla</button>
-                <button type="button" onClick={conferma} className="px-5 py-2 rounded-lg font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Salva pagamento</button>
+              <div className="mt-5 flex justify-end items-center gap-2">
+                <button type="button" onClick={() => { setForm(null); setErrore(''); }} className="px-4 py-2 rounded-full text-sm font-semibold text-slate-600 hover:bg-white/60 transition-colors">Annulla</button>
+                <button type="button" onClick={conferma} className="px-6 py-2 rounded-full text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-700/25 transition-colors">Salva pagamento</button>
               </div>
             </div>
           )}
