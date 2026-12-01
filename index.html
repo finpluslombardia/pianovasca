@@ -1589,12 +1589,15 @@
 
 
     // --- PAGAMENTI: registro dei pagamenti di una persona, diviso per stagione (salvato nell'archivio soci, quindi nei backup) ---
-    const METODI_PAG = ['Contanti', 'Carta / POS', 'Bonifico', 'Satispay', 'Altro'];
-    const CAUSALI_PAG = ['Quota corso', 'Iscrizione / tessera', 'Lezioni private', 'Altro'];
+    const METODI_PAG = ['Carta / POS', 'Contanti', 'Bonifico', 'Satispay', 'Altro'];
+    const TESSERA_VOCE = 'Iscrizione / tessera';              // quota obbligatoria per partecipare: pagamento sempre a parte
+    const CAUSALI_PAG = ['Quota corso', 'Lezioni private', 'Altro']; // voci generiche (oltre a tessera e ai corsi della persona)
+    // voci di un pagamento: più d'una per pagamento (i vecchi pagamenti avevano una sola 'causale')
+    const vociPag = (x) => (x && Array.isArray(x.causali) && x.causali.length) ? x.causali : (x && x.causale ? [x.causale] : []);
     const fmtEuro = (n) => (Number(n) || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
-    const PagamentiPanel = ({ pagamenti, stagioni, stagioneCorrente, onSalva, onElimina }) => {
+    const PagamentiPanel = ({ pagamenti, stagioni, stagioneCorrente, onSalva, onElimina, corsiDi, corsoExtra, controlli }) => {
       const lista = Array.isArray(pagamenti) ? pagamenti : [];
-      const nuovo = () => ({ id: '', stagione: stagioneCorrente, data: toYMD(new Date()), importo: '', metodo: 'Contanti', causale: 'Quota corso', note: '' });
+      const nuovo = () => ({ id: '', stagione: stagioneCorrente, data: toYMD(new Date()), importo: '', metodo: 'Carta / POS', causali: [corsoExtra || 'Quota corso'], note: '' });
       const [form, setForm] = useState(null);
       const [errore, setErrore] = useState('');
       const tuttiSt = Array.from(new Set([...(stagioni || []), stagioneCorrente, ...lista.map(x => x.stagione)].filter(Boolean))).sort().reverse();
@@ -1606,7 +1609,9 @@
         const imp = parseFloat(String(form.importo).replace(',', '.'));
         if (!(imp > 0)) { setErrore('Inserisci un importo maggiore di zero.'); return; }
         if (!form.data) { setErrore('Inserisci la data del pagamento.'); return; }
-        onSalva({ ...form, importo: Math.round(imp * 100) / 100, note: (form.note || '').trim() });
+        if (!form.causali || form.causali.length === 0) { setErrore('Seleziona almeno una voce.'); return; }
+        const { causale: _vecchia, ...resto } = form;
+        onSalva({ ...resto, causali: form.causali, importo: Math.round(imp * 100) / 100, note: (form.note || '').trim() });
         setForm(null); setErrore('');
       };
       const inp = "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-white";
@@ -1620,10 +1625,18 @@
       );
       return (
         <div className="flex flex-col gap-5">
+          {controlli && controlli.length > 0 && (
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400 mb-2">Regolarità · stagione {stagioneCorrente}</div>
+              <div className="flex flex-wrap gap-2">{controlli.map(c => (
+                <span key={c.label} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold border ${c.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-700'}`}>{c.ok ? '✓' : '✗'} {c.label}{c.ok ? '' : ' · non pagata'}</span>
+              ))}</div>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Kpi titolo={`Stagione ${stagioneCorrente}`} valore={fmtEuro(totale(inCorso))} sotto={`${inCorso.length} ${inCorso.length === 1 ? 'pagamento' : 'pagamenti'}`} tono="bg-emerald-50 border-emerald-200 text-emerald-900" />
             <Kpi titolo="Totale complessivo" valore={fmtEuro(totale(lista))} sotto={`${lista.length} ${lista.length === 1 ? 'pagamento' : 'pagamenti'} in tutte le stagioni`} tono="bg-white border-slate-200 text-slate-800" />
-            <Kpi titolo="Ultimo pagamento" valore={ultimo ? formatDate(ultimo.data) : '—'} sotto={ultimo ? `${fmtEuro(ultimo.importo)} · ${ultimo.causale || ''}` : 'Nessun pagamento registrato'} tono="bg-white border-slate-200 text-slate-800" />
+            <Kpi titolo="Ultimo pagamento" valore={ultimo ? formatDate(ultimo.data) : '—'} sotto={ultimo ? `${fmtEuro(ultimo.importo)} · ${vociPag(ultimo).join(' + ')}` : 'Nessun pagamento registrato'} tono="bg-white border-slate-200 text-slate-800" />
           </div>
 
           {!form && (
@@ -1637,10 +1650,30 @@
                   <select value={form.stagione} onChange={e => setForm({ ...form, stagione: e.target.value })} className={inp}>{tuttiSt.map(st => <option key={st} value={st}>{st}</option>)}</select></div>
                 <div className="md:col-span-2"><label className={lbl}>Data</label><input type="date" value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} className={inp} /></div>
                 <div className="md:col-span-2"><label className={lbl}>Importo (€)</label><input type="text" inputMode="decimal" placeholder="0,00" value={form.importo} onChange={e => setForm({ ...form, importo: e.target.value })} className={inp} autoFocus /></div>
-                <div className="md:col-span-3"><label className={lbl}>Metodo</label>
+                <div className="md:col-span-2"><label className={lbl}>Metodo</label>
                   <select value={form.metodo} onChange={e => setForm({ ...form, metodo: e.target.value })} className={inp}>{METODI_PAG.map(m => <option key={m} value={m}>{m}</option>)}</select></div>
-                <div className="md:col-span-3"><label className={lbl}>Causale</label>
-                  <select value={form.causale} onChange={e => setForm({ ...form, causale: e.target.value })} className={inp}>{CAUSALI_PAG.map(m => <option key={m} value={m}>{m}</option>)}</select></div>
+                <div className="col-span-2 md:col-span-6"><label className={lbl}>Voci del pagamento</label>
+                  {(() => {
+                    const corsi = Array.from(new Set([...(corsiDi ? corsiDi(form.stagione) : []), ...(corsoExtra && form.stagione === stagioneCorrente ? [corsoExtra] : [])]));
+                    const tessera = form.causali.includes(TESSERA_VOCE);
+                    const alterna = (v, on) => {
+                      if (v === TESSERA_VOCE) return setForm({ ...form, causali: on ? [] : [TESSERA_VOCE] });   // la tessera è un pagamento a parte
+                      const resto = form.causali.filter(c => c !== TESSERA_VOCE);
+                      setForm({ ...form, causali: on ? resto.filter(c => c !== v) : [...resto, v] });
+                    };
+                    const chip = (v, tono) => {
+                      const on = form.causali.includes(v);
+                      return <button key={v} type="button" onClick={() => alterna(v, on)} aria-pressed={on} className={`px-3.5 py-2 rounded-lg text-sm font-bold border transition-colors flex items-center gap-1.5 ${on ? (tono === 'amber' ? 'bg-amber-500 border-amber-500 text-white shadow-sm' : 'bg-emerald-600 border-emerald-600 text-white shadow-sm') : 'bg-white border-slate-300 text-slate-600 hover:bg-emerald-50 hover:border-emerald-300'}`}>{on && <span>✓</span>}{v}</button>;
+                    };
+                    return (
+                      <div className="flex flex-col gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2">{chip(TESSERA_VOCE, 'amber')}<span className="text-xs text-slate-400">quota obbligatoria: va registrata come pagamento a parte</span></div>
+                        <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-slate-400 uppercase w-14 shrink-0">Corsi</span>{corsi.length ? corsi.map(c => chip(c)) : <span className="text-xs text-slate-400 italic">la persona non risulta iscritta a corsi in questa stagione</span>}</div>
+                        <div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-slate-400 uppercase w-14 shrink-0">Altro</span>{CAUSALI_PAG.map(c => chip(c))}</div>
+                      </div>
+                    );
+                  })()}
+                </div>
                 <div className="col-span-2 md:col-span-6"><label className={lbl}>Note (facoltative)</label><input type="text" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="es. primo periodo, ricevuta n. 123" className={inp} /></div>
               </div>
               {errore && <div className="mt-3 text-sm text-red-600 font-semibold">{errore}</div>}
@@ -1663,16 +1696,16 @@
                 {righe.length === 0
                   ? <div className="px-4 py-5 text-sm text-slate-400 italic">Nessun pagamento registrato in questa stagione.</div>
                   : <div className="overflow-x-auto"><table className="w-full text-sm min-w-[520px]">
-                      <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="px-4 py-2 font-bold">Data</th><th className="px-2 py-2 font-bold">Causale</th><th className="px-2 py-2 font-bold">Metodo</th><th className="px-2 py-2 font-bold">Note</th><th className="px-2 py-2 font-bold text-right">Importo</th><th className="px-3 py-2 w-24"></th></tr></thead>
+                      <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="px-4 py-2 font-bold">Data</th><th className="px-2 py-2 font-bold">Voci</th><th className="px-2 py-2 font-bold">Metodo</th><th className="px-2 py-2 font-bold">Note</th><th className="px-2 py-2 font-bold text-right">Importo</th><th className="px-3 py-2 w-24"></th></tr></thead>
                       <tbody>{righe.map(x => (
                         <tr key={x.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50">
                           <td className="px-4 py-2.5 whitespace-nowrap text-slate-700">{formatDate(x.data)}</td>
-                          <td className="px-2 py-2.5 text-slate-800 font-semibold">{x.causale || '—'}</td>
+                          <td className="px-2 py-2.5"><div className="flex flex-wrap gap-1">{vociPag(x).length ? vociPag(x).map(v => <span key={v} className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${v === TESSERA_VOCE ? 'bg-amber-50 text-amber-800' : (v === 'Quota corso' || CAUSALI_PAG.includes(v)) ? 'bg-slate-100 text-slate-700' : 'bg-emerald-50 text-emerald-800'}`}>{v}</span>) : '—'}</div></td>
                           <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{x.metodo || '—'}</td>
                           <td className="px-2 py-2.5 text-slate-500 text-xs">{x.note || ''}</td>
                           <td className="px-2 py-2.5 text-right font-bold text-slate-900 whitespace-nowrap">{fmtEuro(x.importo)}</td>
                           <td className="px-3 py-2.5"><div className="flex justify-end gap-1.5">
-                            <button type="button" title="Modifica" onClick={() => { setForm({ ...x, importo: String(x.importo).replace('.', ',') }); setErrore(''); }} className="text-blue-500 hover:text-blue-700 p-1.5 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"><EditIcon size={15}/></button>
+                            <button type="button" title="Modifica" onClick={() => { setForm({ ...x, causali: vociPag(x), importo: String(x.importo).replace('.', ',') }); setErrore(''); }} className="text-blue-500 hover:text-blue-700 p-1.5 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"><EditIcon size={15}/></button>
                             <button type="button" title="Elimina" onClick={() => { if (window.confirm(`Eliminare il pagamento di ${fmtEuro(x.importo)} del ${formatDate(x.data)}?`)) onElimina(x.id); }} className="text-red-500 hover:text-red-700 p-1.5 bg-red-50 hover:bg-red-100 rounded-md transition-colors"><Trash2Icon size={15}/></button>
                           </div></td>
                         </tr>))}</tbody>
@@ -3092,7 +3125,29 @@
       const [msgCorso, setMsgCorso] = useState(false); // finestra "Scrivi a tutto il corso" (sul corso aperto in editModal)
       const [schedaSocio, setSchedaSocio] = useState(null); // partecipante di cui mostrare la scheda anagrafica
       const [schedaTab, setSchedaTab] = useState('corsi'); // scheda aperta: 'corsi', 'pagamenti' o 'messaggi'
-      const [pagamentiDi, setPagamentiDi] = useState(null); // nome della persona di cui si mostra il registro pagamenti (dal tasto € nei corsi)
+      const [pagamentiDi, setPagamentiDi] = useState(null); // { nome, corso }: persona (e corso) di cui si mostra il registro pagamenti (dal tasto € nei corsi)
+      // nome con cui un corso compare tra le voci di pagamento (es. "Aquafitness - Aquagym")
+      const nomeCorsoPag = (attId, liv) => {
+          const info = attivita.find(a => a.id === attId); if (!info) return '';
+          const nl = info.isFreeTextLevel ? liv : info.levels?.find(l => l.val === liv)?.name;
+          return nl ? `${info.name} - ${nl}` : info.name;
+      };
+      // corsi a cui la persona è iscritta in una stagione
+      const corsiPersonaStagione = (key, st) => {
+          const set = new Set();
+          Object.values((tuttiPiani && tuttiPiani[st]) || {}).forEach(cell => {
+              if (!cell || !Array.isArray(cell.partecipanti)) return;
+              if (!cell.partecipanti.some(x => x && (x.nome || '').toLowerCase().trim() === key)) return;
+              const n = nomeCorsoPag(cell.id, cell.livello); if (n) set.add(n);
+          });
+          return Array.from(set).sort();
+      };
+      // regolare = tessera pagata (pagamento a parte) + quota del corso pagata nella stagione in corso
+      const controlliPagamenti = (key, corsi) => {
+          const inSt = (((archivioSoci[key] || {}).pagamenti) || []).filter(x => x.stagione === stagioneSelezionata);
+          const ha = (v) => inSt.some(x => vociPag(x).includes(v));
+          return [{ label: TESSERA_VOCE, ok: ha(TESSERA_VOCE) }, ...corsi.map(c => ({ label: c, ok: ha(c) }))];
+      };
       useEffect(() => { setSchedaTab('corsi'); }, [schedaSocio && schedaSocio.nome]);
       const [showAddForm, setShowAddForm] = useState(false);
 
@@ -6812,6 +6867,7 @@
                       )}
                       {schedaTab === 'pagamenti' && (
                         <PagamentiPanel pagamenti={pagList} stagioni={stagioni} stagioneCorrente={stagioneSelezionata}
+                          corsiDi={(st) => corsiPersonaStagione(key, st)} controlli={controlliPagamenti(key, corsiPersonaStagione(key, stagioneSelezionata))}
                           onSalva={(pag) => salvaPagamento(key, schedaSocio.nome, pag)} onElimina={(id) => eliminaPagamento(key, id)} />
                       )}
                       {schedaTab === 'messaggi' && (
@@ -6845,18 +6901,21 @@
 
           {/* --- PAGAMENTI di una persona (dal tasto € nella lista iscritti del corso) --- */}
           {pagamentiDi && ReactDOM.createPortal((() => {
-            const key = (pagamentiDi || '').toLowerCase().trim();
+            const nomeP = pagamentiDi.nome;
+            const key = (nomeP || '').toLowerCase().trim();
             const pag = (archivioSoci[key] || {}).pagamenti || [];
             return (
               <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[80] flex items-center justify-center p-4" onClick={() => setPagamentiDi(null)}>
                 <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl overflow-hidden flex flex-col h-[85vh] max-h-[800px]" onClick={e => e.stopPropagation()}>
                   <div className="px-5 py-4 bg-emerald-600 text-white flex justify-between items-center">
-                    <h3 className="font-bold text-xl flex items-center gap-2 min-w-0"><EuroIcon size={22}/> <span>Pagamenti</span><span className="text-base font-medium text-white/80 truncate">· {pagamentiDi}</span></h3>
+                    <h3 className="font-bold text-xl flex items-center gap-2 min-w-0"><EuroIcon size={22}/> <span>Pagamenti</span><span className="text-base font-medium text-white/80 truncate">· {nomeP}{pagamentiDi.corso ? ` · ${pagamentiDi.corso}` : ''}</span></h3>
                     <button onClick={() => setPagamentiDi(null)} className="hover:bg-white/20 p-1 rounded-full transition-colors"><XIcon size={20}/></button>
                   </div>
                   <div className="flex-1 overflow-y-auto p-6 bg-slate-50">
                     <PagamentiPanel pagamenti={pag} stagioni={stagioni} stagioneCorrente={stagioneSelezionata}
-                      onSalva={(p) => salvaPagamento(key, pagamentiDi, p)} onElimina={(id) => eliminaPagamento(key, id)} />
+                      corsiDi={(st) => corsiPersonaStagione(key, st)} corsoExtra={pagamentiDi.corso}
+                      controlli={controlliPagamenti(key, Array.from(new Set([...(pagamentiDi.corso ? [pagamentiDi.corso] : []), ...corsiPersonaStagione(key, stagioneSelezionata)])))}
+                      onSalva={(p) => salvaPagamento(key, nomeP, p)} onElimina={(id) => eliminaPagamento(key, id)} />
                   </div>
                   <div className="px-6 py-3 border-t border-slate-200 flex justify-end bg-white">
                     <button onClick={() => setPagamentiDi(null)} className="px-4 py-2 rounded-lg font-bold text-slate-600 hover:bg-slate-200 transition-colors">Chiudi</button>
@@ -8951,7 +9010,12 @@
                                 {(() => {
                                   const pg = (archivioSoci[(p.nome || '').toLowerCase().trim()] || {}).pagamenti || [];
                                   const tot = pg.filter(x => x.stagione === stagioneSelezionata).reduce((t, x) => t + (Number(x.importo) || 0), 0);
-                                  return <button type="button" onClick={() => setPagamentiDi(p.nome)} title={pg.length ? `Pagamenti · stagione ${stagioneSelezionata}: ${fmtEuro(tot)}` : 'Pagamenti'} className="text-emerald-600 hover:text-emerald-800 transition-colors p-1.5 bg-emerald-50 hover:bg-emerald-100 rounded-md"><EuroIcon size={16}/></button>;
+                                  // regolare = tessera pagata + quota di QUESTO corso pagata (nella stagione in corso); altrimenti il tasto è rosso
+                                  const nomeCorso = nomeCorsoPag(editModal.attivitaId, editModal.livello);
+                                  const ctrl = controlliPagamenti((p.nome || '').toLowerCase().trim(), nomeCorso ? [nomeCorso] : []);
+                                  const regolare = ctrl.every(c => c.ok);
+                                  const manca = ctrl.filter(c => !c.ok).map(c => c.label === TESSERA_VOCE ? 'iscrizione / tessera' : `quota ${c.label}`).join(' e ');
+                                  return <button type="button" onClick={() => setPagamentiDi({ nome: p.nome, corso: nomeCorso })} title={regolare ? `Pagamenti regolari · stagione ${stagioneSelezionata}` : `Pagamenti · manca: ${manca}`} className={`transition-colors p-1.5 rounded-md ${regolare ? 'text-emerald-600 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100' : 'text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100'}`}><EuroIcon size={16}/></button>;
                                 })()}
                                 {(() => { const num = numeroPerWhatsapp(p.telefono); return num
                                   ? <a href={`whatsapp://send?phone=${num}`} title="Apri chat WhatsApp" className="text-[#25D366] hover:text-[#1ebe57] transition-colors p-1.5 bg-green-50 hover:bg-green-100 rounded-md"><WhatsAppIcon size={16}/></a>
