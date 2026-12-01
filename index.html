@@ -655,6 +655,7 @@
     const CheckCircleIcon = (p) => <Icon {...p}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22,4 12,14.01 9,11.01"/></Icon>;
     const RotateCcwIcon = (p) => <Icon {...p}><polyline points="1,4 1,10 7,10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></Icon>;
     const PhoneIcon = (p) => <Icon {...p}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></Icon>;
+    const EuroIcon = (p) => <Icon {...p}><path d="M18.5 7.2A7 7 0 0 0 13 4.5c-4 0-6.8 3.2-6.8 7.5s2.8 7.5 6.8 7.5a7 7 0 0 0 5.5-2.7"/><line x1="3.5" y1="10" x2="14" y2="10"/><line x1="3.5" y1="14" x2="14" y2="14"/></Icon>;
     const MailIcon = (p) => <Icon {...p}><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></Icon>;
     const WhatsAppIcon = ({ size = 16, className = "" }) => (
       <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className}><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg>
@@ -1580,6 +1581,103 @@
               <button key={it.value} type="button" data-seg-on={on ? '1' : '0'} onClick={() => onChange(it.value)} title={it.title} className={`seg-btn relative z-10 whitespace-nowrap ${on ? 'seg-on' : ''} ${it.oggi ? 'seg-oggi' : ''}`}>
                 {it.label}
               </button>
+            );
+          })}
+        </div>
+      );
+    };
+
+
+    // --- PAGAMENTI: registro dei pagamenti di una persona, diviso per stagione (salvato nell'archivio soci, quindi nei backup) ---
+    const METODI_PAG = ['Contanti', 'Carta / POS', 'Bonifico', 'Satispay', 'Altro'];
+    const CAUSALI_PAG = ['Quota corso', 'Iscrizione / tessera', 'Lezioni private', 'Altro'];
+    const fmtEuro = (n) => (Number(n) || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+    const PagamentiPanel = ({ pagamenti, stagioni, stagioneCorrente, onSalva, onElimina }) => {
+      const lista = Array.isArray(pagamenti) ? pagamenti : [];
+      const nuovo = () => ({ id: '', stagione: stagioneCorrente, data: toYMD(new Date()), importo: '', metodo: 'Contanti', causale: 'Quota corso', note: '' });
+      const [form, setForm] = useState(null);
+      const [errore, setErrore] = useState('');
+      const tuttiSt = Array.from(new Set([...(stagioni || []), stagioneCorrente, ...lista.map(x => x.stagione)].filter(Boolean))).sort().reverse();
+      const perStagione = (st) => lista.filter(x => x.stagione === st).sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+      const totale = (arr) => arr.reduce((t, x) => t + (Number(x.importo) || 0), 0);
+      const inCorso = perStagione(stagioneCorrente);
+      const ultimo = lista.slice().sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')))[0];
+      const conferma = () => {
+        const imp = parseFloat(String(form.importo).replace(',', '.'));
+        if (!(imp > 0)) { setErrore('Inserisci un importo maggiore di zero.'); return; }
+        if (!form.data) { setErrore('Inserisci la data del pagamento.'); return; }
+        onSalva({ ...form, importo: Math.round(imp * 100) / 100, note: (form.note || '').trim() });
+        setForm(null); setErrore('');
+      };
+      const inp = "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 outline-none bg-white";
+      const lbl = "block text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-1";
+      const Kpi = ({ titolo, valore, sotto, tono }) => (
+        <div className={`rounded-xl border p-4 flex flex-col gap-0.5 ${tono}`}>
+          <div className="text-[11px] font-bold uppercase tracking-wide opacity-70">{titolo}</div>
+          <div className="text-2xl font-bold leading-tight">{valore}</div>
+          <div className="text-xs opacity-70">{sotto}</div>
+        </div>
+      );
+      return (
+        <div className="flex flex-col gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Kpi titolo={`Stagione ${stagioneCorrente}`} valore={fmtEuro(totale(inCorso))} sotto={`${inCorso.length} ${inCorso.length === 1 ? 'pagamento' : 'pagamenti'}`} tono="bg-emerald-50 border-emerald-200 text-emerald-900" />
+            <Kpi titolo="Totale complessivo" valore={fmtEuro(totale(lista))} sotto={`${lista.length} ${lista.length === 1 ? 'pagamento' : 'pagamenti'} in tutte le stagioni`} tono="bg-white border-slate-200 text-slate-800" />
+            <Kpi titolo="Ultimo pagamento" valore={ultimo ? formatDate(ultimo.data) : '—'} sotto={ultimo ? `${fmtEuro(ultimo.importo)} · ${ultimo.causale || ''}` : 'Nessun pagamento registrato'} tono="bg-white border-slate-200 text-slate-800" />
+          </div>
+
+          {!form && (
+            <div><button type="button" onClick={() => { setForm(nuovo()); setErrore(''); }} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition-colors"><span className="text-lg leading-none">+</span> Registra pagamento</button></div>
+          )}
+          {form && (
+            <div className="bg-white rounded-xl border border-emerald-200 shadow-sm p-4">
+              <div className="font-bold text-slate-800 mb-3">{form.id ? 'Modifica pagamento' : 'Nuovo pagamento'}</div>
+              <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                <div className="md:col-span-2"><label className={lbl}>Stagione</label>
+                  <select value={form.stagione} onChange={e => setForm({ ...form, stagione: e.target.value })} className={inp}>{tuttiSt.map(st => <option key={st} value={st}>{st}</option>)}</select></div>
+                <div className="md:col-span-2"><label className={lbl}>Data</label><input type="date" value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} className={inp} /></div>
+                <div className="md:col-span-2"><label className={lbl}>Importo (€)</label><input type="text" inputMode="decimal" placeholder="0,00" value={form.importo} onChange={e => setForm({ ...form, importo: e.target.value })} className={inp} autoFocus /></div>
+                <div className="md:col-span-3"><label className={lbl}>Metodo</label>
+                  <select value={form.metodo} onChange={e => setForm({ ...form, metodo: e.target.value })} className={inp}>{METODI_PAG.map(m => <option key={m} value={m}>{m}</option>)}</select></div>
+                <div className="md:col-span-3"><label className={lbl}>Causale</label>
+                  <select value={form.causale} onChange={e => setForm({ ...form, causale: e.target.value })} className={inp}>{CAUSALI_PAG.map(m => <option key={m} value={m}>{m}</option>)}</select></div>
+                <div className="col-span-2 md:col-span-6"><label className={lbl}>Note (facoltative)</label><input type="text" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} placeholder="es. primo periodo, ricevuta n. 123" className={inp} /></div>
+              </div>
+              {errore && <div className="mt-3 text-sm text-red-600 font-semibold">{errore}</div>}
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => { setForm(null); setErrore(''); }} className="px-4 py-2 rounded-lg font-bold text-slate-600 hover:bg-slate-100 transition-colors">Annulla</button>
+                <button type="button" onClick={conferma} className="px-5 py-2 rounded-lg font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors">Salva pagamento</button>
+              </div>
+            </div>
+          )}
+
+          {tuttiSt.filter(st => st === stagioneCorrente || perStagione(st).length > 0).map(st => {
+            const righe = perStagione(st);
+            return (
+              <div key={st} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-4 py-3 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center gap-2">
+                  <h4 className="font-bold text-slate-800">Stagione {st}</h4>
+                  {st === stagioneCorrente && <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold uppercase">in corso</span>}
+                  <span className="ml-auto text-sm text-slate-500">{righe.length} {righe.length === 1 ? 'pagamento' : 'pagamenti'} · <b className="text-slate-800">{fmtEuro(totale(righe))}</b></span>
+                </div>
+                {righe.length === 0
+                  ? <div className="px-4 py-5 text-sm text-slate-400 italic">Nessun pagamento registrato in questa stagione.</div>
+                  : <div className="overflow-x-auto"><table className="w-full text-sm min-w-[520px]">
+                      <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-400 border-b border-slate-100"><th className="px-4 py-2 font-bold">Data</th><th className="px-2 py-2 font-bold">Causale</th><th className="px-2 py-2 font-bold">Metodo</th><th className="px-2 py-2 font-bold">Note</th><th className="px-2 py-2 font-bold text-right">Importo</th><th className="px-3 py-2 w-24"></th></tr></thead>
+                      <tbody>{righe.map(x => (
+                        <tr key={x.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50">
+                          <td className="px-4 py-2.5 whitespace-nowrap text-slate-700">{formatDate(x.data)}</td>
+                          <td className="px-2 py-2.5 text-slate-800 font-semibold">{x.causale || '—'}</td>
+                          <td className="px-2 py-2.5 text-slate-600 whitespace-nowrap">{x.metodo || '—'}</td>
+                          <td className="px-2 py-2.5 text-slate-500 text-xs">{x.note || ''}</td>
+                          <td className="px-2 py-2.5 text-right font-bold text-slate-900 whitespace-nowrap">{fmtEuro(x.importo)}</td>
+                          <td className="px-3 py-2.5"><div className="flex justify-end gap-1.5">
+                            <button type="button" title="Modifica" onClick={() => { setForm({ ...x, importo: String(x.importo).replace('.', ',') }); setErrore(''); }} className="text-blue-500 hover:text-blue-700 p-1.5 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors"><EditIcon size={15}/></button>
+                            <button type="button" title="Elimina" onClick={() => { if (window.confirm(`Eliminare il pagamento di ${fmtEuro(x.importo)} del ${formatDate(x.data)}?`)) onElimina(x.id); }} className="text-red-500 hover:text-red-700 p-1.5 bg-red-50 hover:bg-red-100 rounded-md transition-colors"><Trash2Icon size={15}/></button>
+                          </div></td>
+                        </tr>))}</tbody>
+                    </table></div>}
+              </div>
             );
           })}
         </div>
@@ -2993,7 +3091,8 @@
       const [passaLivello, setPassaLivello] = useState(false); // finestra "Passaggio di livello" sul corso aperto
       const [msgCorso, setMsgCorso] = useState(false); // finestra "Scrivi a tutto il corso" (sul corso aperto in editModal)
       const [schedaSocio, setSchedaSocio] = useState(null); // partecipante di cui mostrare la scheda anagrafica
-      const [schedaTab, setSchedaTab] = useState('corsi'); // scheda aperta: 'corsi' (storico corsi) o 'messaggi' (storico messaggi)
+      const [schedaTab, setSchedaTab] = useState('corsi'); // scheda aperta: 'corsi', 'pagamenti' o 'messaggi'
+      const [pagamentiDi, setPagamentiDi] = useState(null); // nome della persona di cui si mostra il registro pagamenti (dal tasto € nei corsi)
       useEffect(() => { setSchedaTab('corsi'); }, [schedaSocio && schedaSocio.nome]);
       const [showAddForm, setShowAddForm] = useState(false);
 
@@ -3857,7 +3956,8 @@
                       certMsgScad: (esistente && esistente.certMsgScad) || '',
                       rinnovoMsgFine: (esistente && esistente.rinnovoMsgFine) || '',
                       auguriMsgData: (esistente && esistente.auguriMsgData) || '',
-                      ...((esistente && esistente.msg) ? { msg: esistente.msg } : {})
+                      ...((esistente && esistente.msg) ? { msg: esistente.msg } : {}),
+                      ...((esistente && esistente.pagamenti) ? { pagamenti: esistente.pagamenti } : {})
                   }
               };
           });
@@ -3908,7 +4008,8 @@
                   certMsgScad: esisteGia ? (esisteGia.certMsgScad || '') : '',
                   rinnovoMsgFine: esisteGia ? (esisteGia.rinnovoMsgFine || '') : '',
                   auguriMsgData: esisteGia ? (esisteGia.auguriMsgData || '') : '',
-                  ...((esisteGia && esisteGia.msg) ? { msg: esisteGia.msg } : {})
+                  ...((esisteGia && esisteGia.msg) ? { msg: esisteGia.msg } : {}),
+                  ...((esisteGia && esisteGia.pagamenti) ? { pagamenti: esisteGia.pagamenti } : {})
               };
 
               if (esisteGia) aggiornati++; else nuovi++;
@@ -4264,6 +4365,26 @@
           const giorniAlla = Math.round((new Date(prim.fine + 'T00:00:00') - new Date(new Date().setHours(0, 0, 0, 0))) / 86400000);
           return { lista, daRinnovare: lista.filter(r => !r.rinnovato), rinnovati: lista.filter(r => r.rinnovato), fine: prim.fine, giorniAlla, inFinestra: giorniAlla >= -7 && giorniAlla <= 30 };
       }, [tuttiCorsiSelect, attivita, archivioSoci, intervalliDisp]);
+
+      // Pagamenti: si salvano nella scheda della persona (archivio soci) e quindi entrano in cloud, backup automatici ed esportazione
+      const salvaPagamento = (key, nome, pag) => {
+          setArchivioSoci(prev => {
+              const esistente = prev[key] || { nome: normalizzaNome(nome || key) };
+              const lista = Array.isArray(esistente.pagamenti) ? esistente.pagamenti : [];
+              const nuova = pag.id
+                  ? lista.map(x => x.id === pag.id ? pag : x)
+                  : [...lista, { ...pag, id: 'pg_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }];
+              return { ...prev, [key]: { ...esistente, pagamenti: nuova } };
+          });
+          mostraToast('Pagamento salvato.', 'success');
+      };
+      const eliminaPagamento = (key, id) => {
+          setArchivioSoci(prev => {
+              const esistente = prev[key]; if (!esistente) return prev;
+              return { ...prev, [key]: { ...esistente, pagamenti: (esistente.pagamenti || []).filter(x => x.id !== id) } };
+          });
+          mostraToast('Pagamento eliminato.', 'success');
+      };
 
       // Storico messaggi: registro (email e WhatsApp) sulla scheda della persona, al massimo gli ultimi 40
       useEffect(() => {
@@ -6531,7 +6652,8 @@
 
           {/* --- SCHEDA ANAGRAFICA SOCIO --- */}
           {schedaSocio && (() => {
-            const arch = archivioSoci[(schedaSocio.nome || '').toLowerCase().trim()] || {};
+            const key = (schedaSocio.nome || '').toLowerCase().trim();
+            const arch = archivioSoci[key] || {};
             const tel = arch.telefono || schedaSocio.telefono || '';
             const mail = arch.email || schedaSocio.email || '';
             const dn = arch.dataNascita || schedaSocio.dataNascita || '';
@@ -6542,55 +6664,11 @@
             const periodi = (schedaSocio.iscrizioni || []).filter(i => i.inizio || i.fine);
             const lbl = "text-[11px] font-bold text-slate-400 uppercase tracking-wide";
             const btn = "p-1.5 rounded-md transition-colors flex items-center justify-center";
-            return (
-              <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onClick={() => setSchedaSocio(null)}>
-                <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
-                  <div className="px-5 py-4 bg-[#1e3a5f] text-white flex justify-between items-center">
-                    <h3 className="font-bold text-lg flex items-center gap-2"><UsersIcon size={20}/> Scheda anagrafica</h3>
-                    <button onClick={() => setSchedaSocio(null)} className="hover:bg-white/20 p-1 rounded-full transition-colors"><XIcon size={20}/></button>
-                  </div>
-                  <div className="p-6 overflow-y-auto flex flex-col gap-4">
-                    <div className={"text-xl font-bold " + SESSO_STILE[arch.sesso || schedaSocio.sesso || rilevaSesso(schedaSocio.nome)].nome} title={SESSO_LABEL[arch.sesso || schedaSocio.sesso || rilevaSesso(schedaSocio.nome)]}>{schedaSocio.nome}</div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div><div className={lbl}>Data di nascita</div><div className="text-sm text-slate-700">{dn ? formatDate(dn) : (an || '-')}</div></div>
-                      <div><div className={lbl}>Scad. certificato</div><div className="text-sm text-slate-700">{cert ? formatDate(cert) : '-'}</div></div>
-                      <div><div className={lbl}>Livello attuale</div><div className="text-sm text-slate-700">{etichettaLivelloSocio(arch.livelloSocio || schedaSocio.livelloSocio, attivita) || '-'}</div></div>
-                      <div><div className={lbl}>Documenti firmati</div><div className="text-sm text-slate-700">{schedaSocio.documentiFirmati === 'si' ? 'Sì' : schedaSocio.documentiFirmati === 'no' ? 'No' : 'Da verificare'}</div></div>
-                      <div><div className={lbl}>Card</div><div className="text-sm text-slate-700">{card === 'si' ? 'Sì' : card === 'no' ? 'No' : '-'}</div></div>
-                    </div>
-                    <div>
-                      <div className={lbl}>Telefono</div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-sm text-slate-700">{tel || '-'}</span>
-                        {num
-                          ? <a href={`whatsapp://send?phone=${num}`} title="Apri chat WhatsApp" className={`${btn} text-[#25D366] hover:text-[#1ebe57] bg-green-50 hover:bg-green-100`}><WhatsAppIcon size={16}/></a>
-                          : <span title="Numero di telefono mancante" className={`${btn} text-slate-300 bg-slate-100 cursor-not-allowed`}><WhatsAppIcon size={16}/></span>}
-                      </div>
-                    </div>
-                    <div>
-                      <div className={lbl}>Email</div>
-                      <div className="flex items-center gap-2 mt-1 flex-wrap">
-                        <span className="text-sm text-slate-700 break-all">{mail || '-'}</span>
-                        {mail
-                          ? <a href={`mailto:${mail}`} title="Scrivi un'email (app di posta predefinita)" className={`${btn} text-blue-500 hover:text-blue-700 bg-blue-50 hover:bg-blue-100`}><MailIcon size={16}/></a>
-                          : <span title="Email mancante" className={`${btn} text-slate-300 bg-slate-100 cursor-not-allowed`}><MailIcon size={16}/></span>}
-                        <a href={mail ? `https://mail.federnuoto.it/modern/email/Drafts/message/new?full=true` : 'https://mail.federnuoto.it/modern/'} onClick={() => { try { if (mail && navigator.clipboard) navigator.clipboard.writeText(mail); } catch (e) {} }} target="_blank" rel="noopener noreferrer" title={mail ? "Nuovo messaggio nella posta federnuoto.it: l'indirizzo viene copiato negli appunti, basta incollarlo in A:" : "Apri la casella di posta federnuoto.it"} className="text-xs font-bold px-2 py-1.5 rounded-md text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">{mail ? 'Scrivi dalla mia posta' : 'Apri la mia posta'}</a>
-                      </div>
-                    </div>
-                    {periodi.length > 0 && (
-                      <div>
-                        <div className={lbl}>Periodi di iscrizione</div>
-                        <div className="text-sm text-slate-700 mt-1 flex flex-col gap-0.5">{periodi.map((i, k) => <span key={k}>{i.inizio ? formatDate(i.inizio) : '...'} - {i.fine ? formatDate(i.fine) : '...'}</span>)}</div>
-                      </div>
-                    )}
-                    <div className="border-t border-slate-200 pt-4 flex">
-                      {(() => {
-                        const nMsg = ((archivioSoci[(schedaSocio.nome || '').toLowerCase().trim()] || {}).msg || []).length;
-                        return <SegGlass tema="blu" value={schedaTab} onChange={setSchedaTab} items={[{ value: 'corsi', label: 'Storico corsi' }, { value: 'messaggi', label: nMsg ? `Storico messaggi · ${nMsg}` : 'Storico messaggi' }]} />;
-                      })()}
-                    </div>
-                    {schedaTab === 'corsi' && (() => {
-                      const key = (schedaSocio.nome || '').toLowerCase().trim();
+            const certScaduta = !!cert && cert < toYMD(new Date());
+            const iniziali = (schedaSocio.nome || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+            const msgs = (arch.msg || []).slice().reverse();
+            const pagList = arch.pagamenti || [];
+            const quando = (t) => { try { return new Date(t).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return t; } };
                       const stag = [];
                       Object.keys(tuttiPiani).sort().reverse().forEach(st => {
                         const pi = tuttiPiani[st] || {};
@@ -6612,23 +6690,95 @@
                       const nCorsi = stag.reduce((t, x) => t + x.corsi.length, 0);
                       const oggiSt = toYMD(new Date());
                       const privPers = (lezioniPrivate || []).filter(x => x && String(x.socioKey || x.nome || '').toLowerCase().trim() === key).sort((a, b) => String(b.dataAcquisto || '').localeCompare(String(a.dataAcquisto || '')));
-                      return (
-                        <div className="pt-3">
-                          <div className={lbl}>Storico corsi{stag.length ? ` · ${nCorsi} ${nCorsi === 1 ? 'corso' : 'corsi'} in ${stag.length} ${stag.length === 1 ? 'stagione' : 'stagioni'}` : ''}</div>
-                          {stag.length === 0 && privPers.length === 0 && <div className="text-sm text-slate-400 italic mt-1">Nessun corso trovato nelle stagioni salvate.</div>}
+            const tabBtn = (v, label, n) => (
+              <button key={v} onClick={() => setSchedaTab(v)} className={`flex-1 py-2.5 text-sm font-bold transition-all border-b-4 ${schedaTab === v ? 'border-transparent bg-white/20' : 'border-transparent hover:bg-white/5 opacity-80'}`}>{label}{n ? ` (${n})` : ''}</button>
+            );
+            const riga = (etichetta, valore, extra) => (
+              <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100 last:border-0">
+                <span className="text-xs text-slate-500">{etichetta}</span>
+                <span className={`text-sm font-semibold text-right ${extra || 'text-slate-800'}`}>{valore}</span>
+              </div>
+            );
+            return (
+              <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onClick={() => setSchedaSocio(null)}>
+                <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl overflow-hidden flex flex-col h-[85vh] max-h-[800px]" onClick={e => e.stopPropagation()}>
+                  <div className="px-2 pt-2 flex flex-col text-white bg-[#1e3a5f]">
+                    <div className="flex justify-between items-center px-3 pb-3 pt-1 mb-1 border-b border-white/20">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-full bg-white/15 flex items-center justify-center font-bold text-lg shrink-0">{iniziali || <UsersIcon size={20}/>}</div>
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold uppercase tracking-wide text-white/60">Scheda anagrafica</div>
+                          <h3 className="font-bold text-xl leading-tight truncate" title={SESSO_LABEL[arch.sesso || schedaSocio.sesso || rilevaSesso(schedaSocio.nome)]}>{schedaSocio.nome}</h3>
+                        </div>
+                      </div>
+                      <button onClick={() => setSchedaSocio(null)} className="hover:bg-white/20 p-1 rounded-full transition-colors"><XIcon size={20}/></button>
+                    </div>
+                    <div className="flex">
+                      {tabBtn('corsi', 'Storico corsi', nCorsi + privPers.length)}
+                      {tabBtn('pagamenti', 'Pagamenti', pagList.length)}
+                      {tabBtn('messaggi', 'Messaggi', msgs.length)}
+                    </div>
+                  </div>
+                  <div className="flex-1 min-h-0 flex flex-col md:flex-row">
+                    <aside className="md:w-80 shrink-0 overflow-y-auto bg-white border-b md:border-b-0 md:border-r border-slate-200 p-5 flex flex-col gap-4 max-h-[45%] md:max-h-none">
+                      <div>
+                        <div className={lbl + " mb-1"}>Dati anagrafici</div>
+                        <div className="rounded-xl border border-slate-200 px-3">
+                          {riga('Data di nascita', dn ? formatDate(dn) : (an || '-'))}
+                          {riga('Scad. certificato', cert ? formatDate(cert) + (certScaduta ? ' · scaduto' : '') : '-', certScaduta ? 'text-red-600' : '')}
+                          {riga('Livello attuale', etichettaLivelloSocio(arch.livelloSocio || schedaSocio.livelloSocio, attivita) || '-')}
+                          {riga('Documenti firmati', schedaSocio.documentiFirmati === 'si' ? 'Sì' : schedaSocio.documentiFirmati === 'no' ? 'No' : 'Da verificare', schedaSocio.documentiFirmati === 'si' ? 'text-emerald-700' : 'text-amber-700')}
+                          {riga('Card', card === 'si' ? 'Sì' : card === 'no' ? 'No' : '-')}
+                        </div>
+                      </div>
+                      <div>
+                        <div className={lbl + " mb-1"}>Contatti</div>
+                        <div className="rounded-xl border border-slate-200 p-3 flex flex-col gap-3">
+                          <div>
+                            <div className="text-xs text-slate-500">Telefono</div>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="text-sm font-semibold text-slate-800">{tel || '-'}</span>
+                              {num
+                                ? <a href={`whatsapp://send?phone=${num}`} title="Apri chat WhatsApp" className={`${btn} text-[#25D366] hover:text-[#1ebe57] bg-green-50 hover:bg-green-100`}><WhatsAppIcon size={16}/></a>
+                                : <span title="Numero di telefono mancante" className={`${btn} text-slate-300 bg-slate-100 cursor-not-allowed`}><WhatsAppIcon size={16}/></span>}
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-xs text-slate-500">Email</div>
+                            <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                              <span className="text-sm font-semibold text-slate-800 break-all">{mail || '-'}</span>
+                              {mail
+                                ? <a href={`mailto:${mail}`} title="Scrivi un'email (app di posta predefinita)" className={`${btn} text-blue-500 hover:text-blue-700 bg-blue-50 hover:bg-blue-100`}><MailIcon size={16}/></a>
+                                : <span title="Email mancante" className={`${btn} text-slate-300 bg-slate-100 cursor-not-allowed`}><MailIcon size={16}/></span>}
+                              <a href={mail ? `https://mail.federnuoto.it/modern/email/Drafts/message/new?full=true` : 'https://mail.federnuoto.it/modern/'} onClick={() => { try { if (mail && navigator.clipboard) navigator.clipboard.writeText(mail); } catch (e) {} }} target="_blank" rel="noopener noreferrer" title={mail ? "Nuovo messaggio nella posta federnuoto.it: l'indirizzo viene copiato negli appunti, basta incollarlo in A:" : "Apri la casella di posta federnuoto.it"} className="text-xs font-bold px-2 py-1.5 rounded-md text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">{mail ? 'Scrivi dalla mia posta' : 'Apri la mia posta'}</a>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      {periodi.length > 0 && (
+                        <div>
+                          <div className={lbl + " mb-1"}>Periodi di iscrizione</div>
+                          <div className="rounded-xl border border-slate-200 p-3 text-sm font-semibold text-slate-800 flex flex-col gap-0.5">{periodi.map((i, k) => <span key={k}>{i.inizio ? formatDate(i.inizio) : '...'} - {i.fine ? formatDate(i.fine) : '...'}</span>)}</div>
+                        </div>
+                      )}
+                    </aside>
+                    <section className="flex-1 min-w-0 overflow-y-auto bg-slate-50 p-6">
+                      {schedaTab === 'corsi' && (
+                        <div className="flex flex-col gap-6">
+                          {stag.length === 0 && privPers.length === 0 && <div className="text-sm text-slate-400 italic">Nessun corso trovato nelle stagioni salvate.</div>}
                           {privPers.length > 0 && (
-                            <div className="mt-2">
-                              <div className="text-xs font-bold text-slate-500 mb-1">Lezioni private</div>
-                              <div className="flex flex-col gap-1.5">
+                            <div>
+                              <h4 className="font-bold text-slate-800 mb-2">Lezioni private</h4>
+                              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
                                 {privPers.map(pk => {
                                   const st = statoPacchetto(pk, oggiSt);
                                   const etich = st.stato === 'attivo' ? 'Attivo' : st.stato === 'scaduto' ? 'Scaduto' : 'Esaurito';
                                   return (
-                                    <div key={pk.id} className="flex gap-2 items-stretch">
-                                      <div className="w-1.5 rounded-full shrink-0 bg-yellow-300"></div>
-                                      <div className="min-w-0">
-                                        <div className="text-sm text-slate-800 font-semibold">Pacchetto da {pk.totale} · <span className="text-blue-700">Lez. Privata</span></div>
-                                        <div className="text-xs text-slate-500">{pk.istruttore ? `${pk.istruttore} · ` : ''}{st.usate}/{pk.totale} fatte{pk.dataAcquisto ? ` · dal ${formatDate(pk.dataAcquisto)}` : ''}{pk.scadenza ? ` al ${formatDate(pk.scadenza)}` : ''} · {etich}</div>
+                                    <div key={pk.id} className="bg-white rounded-xl border border-slate-200 shadow-sm flex overflow-hidden">
+                                      <div className="w-1.5 shrink-0 bg-yellow-300"></div>
+                                      <div className="p-3 min-w-0">
+                                        <div className="text-sm font-bold text-slate-800">Pacchetto da {pk.totale} · <span className="text-blue-700">Lez. Privata</span></div>
+                                        <div className="text-xs text-slate-500 mt-0.5">{pk.istruttore ? `${pk.istruttore} · ` : ''}{st.usate}/{pk.totale} fatte{pk.dataAcquisto ? ` · dal ${formatDate(pk.dataAcquisto)}` : ''}{pk.scadenza ? ` al ${formatDate(pk.scadenza)}` : ''} · {etich}</div>
                                       </div>
                                     </div>
                                   );
@@ -6636,51 +6786,55 @@
                               </div>
                             </div>
                           )}
-                          <div className="mt-2 flex flex-col gap-3">
-                            {stag.map(({ st, corsi }) => (
-                              <div key={st}>
-                                <div className="text-xs font-bold text-slate-500 mb-1">Stagione {st}{st === stagioneSelezionata ? ' (in corso)' : ''}</div>
-                                <div className="flex flex-col gap-1.5">
-                                  {corsi.map((c, ci) => (
-                                    <div key={ci} className="flex gap-2 items-stretch">
-                                      <div className={`w-1.5 rounded-full shrink-0 ${c.colore}`}></div>
-                                      <div className="min-w-0">
-                                        <div className="text-sm text-slate-800 font-semibold">{GIORNI[c.giorno]} {c.ora} · <span className="text-blue-700">{c.nome}</span></div>
-                                        <div className="text-xs text-slate-500">{c.vasca === 'interna' ? 'Vasca interna' : 'Vasca esterna'}{c.istruttore ? ` · ${c.istruttore}` : ''}{c.periodi.length ? ` · Iscritto: ${c.periodi.map(i => `${i.inizio ? formatDate(i.inizio) : '...'}-${i.fine ? formatDate(i.fine) : '...'}`).join(', ')}` : ''}</div>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
+                          {stag.map(({ st, corsi }) => (
+                            <div key={st}>
+                              <div className="flex items-center gap-2 mb-2">
+                                <h4 className="font-bold text-slate-800">Stagione {st}</h4>
+                                {st === stagioneSelezionata && <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold uppercase">in corso</span>}
+                                <span className="text-xs text-slate-400">{corsi.length} {corsi.length === 1 ? 'corso' : 'corsi'}</span>
                               </div>
-                            ))}
-                          </div>
+                              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                                {corsi.map((c, ci) => (
+                                  <div key={ci} className="bg-white rounded-xl border border-slate-200 shadow-sm flex overflow-hidden">
+                                    <div className={`w-1.5 shrink-0 ${c.colore}`}></div>
+                                    <div className="p-3 min-w-0">
+                                      <div className="text-sm font-bold text-slate-800">{GIORNI[c.giorno]} {c.ora}</div>
+                                      <div className="text-sm font-semibold text-blue-700">{c.nome}</div>
+                                      <div className="text-xs text-slate-500 mt-0.5">{c.vasca === 'interna' ? 'Vasca interna' : 'Vasca esterna'}{c.istruttore ? ` · ${c.istruttore}` : ''}</div>
+                                      {c.periodi.length > 0 && <div className="text-xs text-slate-500">Iscritto: {c.periodi.map(i => `${i.inizio ? formatDate(i.inizio) : '...'}-${i.fine ? formatDate(i.fine) : '...'}`).join(', ')}</div>}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      );
-                    })()}
-                    {schedaTab === 'messaggi' && (() => {
-                      const key = (schedaSocio.nome || '').toLowerCase().trim();
-                      const msgs = ((archivioSoci[key] && archivioSoci[key].msg) || []).slice().reverse();
-                      const quando = (t) => { try { return new Date(t).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return t; } };
-                      const riga = (m, i) => (
-                        <div key={i} className="flex gap-2 items-stretch">
-                          <div className={`w-1.5 rounded-full shrink-0 ${m.c === 'email' ? 'bg-blue-400' : 'bg-emerald-400'}`}></div>
-                          <div className="min-w-0">
-                            <div className="text-sm text-slate-800 font-semibold">{m.c === 'email' ? '✉ Email' : 'WhatsApp'} <span className="font-normal text-xs text-slate-500">· {quando(m.t)}</span></div>
-                            {m.o && <div className="text-xs text-slate-700 font-semibold">{m.o}</div>}
-                            <div className="text-xs text-slate-500 break-words">{m.x}{m.x && m.x.length >= 160 ? '…' : ''}</div>
-                          </div>
+                      )}
+                      {schedaTab === 'pagamenti' && (
+                        <PagamentiPanel pagamenti={pagList} stagioni={stagioni} stagioneCorrente={stagioneSelezionata}
+                          onSalva={(pag) => salvaPagamento(key, schedaSocio.nome, pag)} onElimina={(id) => eliminaPagamento(key, id)} />
+                      )}
+                      {schedaTab === 'messaggi' && (
+                        <div className="flex flex-col gap-2">
+                          {msgs.length === 0 && <div className="text-sm text-slate-400 italic">Nessun messaggio registrato (si annotano le email e i WhatsApp inviati da ora in poi).</div>}
+                          {msgs.map((m, i) => (
+                            <div key={i} className="bg-white rounded-xl border border-slate-200 shadow-sm flex overflow-hidden">
+                              <div className={`w-1.5 shrink-0 ${m.c === 'email' ? 'bg-blue-400' : 'bg-emerald-400'}`}></div>
+                              <div className="p-3 min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${m.c === 'email' ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'}`}>{m.c === 'email' ? 'Email' : 'WhatsApp'}</span>
+                                  <span className="text-xs text-slate-500 ml-auto">{quando(m.t)}</span>
+                                </div>
+                                {m.o && <div className="text-sm font-semibold text-slate-800 mt-1">{m.o}</div>}
+                                <div className="text-xs text-slate-500 mt-0.5 break-words">{m.x}{m.x && m.x.length >= 160 ? '…' : ''}</div>
+                              </div>
+                            </div>
+                          ))}
                         </div>
-                      );
-                      return (
-                        <div className="pt-3 min-h-[330px]">
-                          {msgs.length === 0 && <div className="text-sm text-slate-400 italic mt-1">Nessun messaggio registrato (si annotano le email e i WhatsApp inviati da ora in poi).</div>}
-                          <div className="mt-2 flex flex-col gap-2">{msgs.slice(0, 5).map(riga)}</div>
-                          {msgs.length > 5 && <details className="mt-2"><summary className="text-xs font-bold text-blue-700 cursor-pointer select-none">Mostra gli altri {msgs.length - 5}</summary><div className="mt-2 flex flex-col gap-2">{msgs.slice(5).map((m, i) => riga(m, i + 5))}</div></details>}
-                        </div>
-                      );
-                    })()}
+                      )}
+                    </section>
                   </div>
-                  <div className="px-6 py-3 border-t border-slate-200 flex justify-end gap-2 bg-slate-50">
+                  <div className="px-6 py-3 border-t border-slate-200 flex justify-end gap-2 bg-white">
                     {schedaSocio._daPrivate && <button onClick={() => modificaAnagraficaDaScheda(schedaSocio)} className="flex items-center gap-1.5 px-4 py-2 rounded-lg font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors"><EditIcon size={15}/> Modifica anagrafica</button>}
                     <button onClick={() => setSchedaSocio(null)} className="px-4 py-2 rounded-lg font-bold text-slate-600 hover:bg-slate-200 transition-colors">Chiudi</button>
                   </div>
@@ -6688,6 +6842,29 @@
               </div>
             );
           })()}
+
+          {/* --- PAGAMENTI di una persona (dal tasto € nella lista iscritti del corso) --- */}
+          {pagamentiDi && ReactDOM.createPortal((() => {
+            const key = (pagamentiDi || '').toLowerCase().trim();
+            const pag = (archivioSoci[key] || {}).pagamenti || [];
+            return (
+              <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[80] flex items-center justify-center p-4" onClick={() => setPagamentiDi(null)}>
+                <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl overflow-hidden flex flex-col h-[85vh] max-h-[800px]" onClick={e => e.stopPropagation()}>
+                  <div className="px-5 py-4 bg-emerald-600 text-white flex justify-between items-center">
+                    <h3 className="font-bold text-xl flex items-center gap-2 min-w-0"><EuroIcon size={22}/> <span>Pagamenti</span><span className="text-base font-medium text-white/80 truncate">· {pagamentiDi}</span></h3>
+                    <button onClick={() => setPagamentiDi(null)} className="hover:bg-white/20 p-1 rounded-full transition-colors"><XIcon size={20}/></button>
+                  </div>
+                  <div className="flex-1 overflow-y-auto p-6 bg-slate-50">
+                    <PagamentiPanel pagamenti={pag} stagioni={stagioni} stagioneCorrente={stagioneSelezionata}
+                      onSalva={(p) => salvaPagamento(key, pagamentiDi, p)} onElimina={(id) => eliminaPagamento(key, id)} />
+                  </div>
+                  <div className="px-6 py-3 border-t border-slate-200 flex justify-end bg-white">
+                    <button onClick={() => setPagamentiDi(null)} className="px-4 py-2 rounded-lg font-bold text-slate-600 hover:bg-slate-200 transition-colors">Chiudi</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })(), document.body)}
 
           {formAnagPriv && (() => {
             const lbl = "block text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-1";
@@ -8771,6 +8948,11 @@
                                 {p.card === 'si' ? 'Sì' : p.card === 'no' ? 'No' : <span className="text-slate-400 font-normal">-</span>}
                               </td>
                               <td className="p-3 flex items-center justify-center gap-2">
+                                {(() => {
+                                  const pg = (archivioSoci[(p.nome || '').toLowerCase().trim()] || {}).pagamenti || [];
+                                  const tot = pg.filter(x => x.stagione === stagioneSelezionata).reduce((t, x) => t + (Number(x.importo) || 0), 0);
+                                  return <button type="button" onClick={() => setPagamentiDi(p.nome)} title={pg.length ? `Pagamenti · stagione ${stagioneSelezionata}: ${fmtEuro(tot)}` : 'Pagamenti'} className="text-emerald-600 hover:text-emerald-800 transition-colors p-1.5 bg-emerald-50 hover:bg-emerald-100 rounded-md"><EuroIcon size={16}/></button>;
+                                })()}
                                 {(() => { const num = numeroPerWhatsapp(p.telefono); return num
                                   ? <a href={`whatsapp://send?phone=${num}`} title="Apri chat WhatsApp" className="text-[#25D366] hover:text-[#1ebe57] transition-colors p-1.5 bg-green-50 hover:bg-green-100 rounded-md"><WhatsAppIcon size={16}/></a>
                                   : <span title="Numero di telefono mancante" className="text-slate-300 p-1.5 bg-slate-100 rounded-md cursor-not-allowed"><WhatsAppIcon size={16}/></span>; })()}
@@ -8794,7 +8976,7 @@
                                       <th className="p-3 font-semibold text-center text-slate-700 w-[16%]">Scad. Iscrizione</th>
                                       <th className="p-3 font-semibold text-center text-slate-700 w-[12%]">Documenti</th>
                                       <th className="p-3 font-semibold text-center text-slate-700 w-[8%]">Card</th>
-                                      <th className="p-3 text-center w-32"></th>
+                                      <th className="p-3 text-center w-44"></th>
                                     </tr>
                                   </thead>
                                   <tbody>
