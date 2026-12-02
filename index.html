@@ -2109,13 +2109,13 @@
 
       const nuovoPacchetto = (base) => {
         const data = oggiYMD;
-        setForm({ socioKey: base ? base.socioKey : '', nome: base ? base.nome : '', ricerca: '', istruttore: base ? base.istruttore : '', totale: 10, dataAcquisto: data, scadenza: aggiungiMesiYMD(data, 12), note: '' });
+        setForm({ socioKey: base ? base.socioKey : '', nome: base ? base.nome : '', ricerca: '', istruttore: base ? base.istruttore : '', totale: 10, dataAcquisto: data, scadenza: aggiungiMesiYMD(data, 12), note: '', pagato: false, dataPagamento: '' });
       };
       const salvaForm = () => {
         if (!form.socioKey) { mostraToast('Scegli la persona dall\'anagrafica.', 'error'); return; }
         if (!(form.istruttore || '').trim()) { mostraToast('Indica l\'istruttore.', 'error'); return; }
         if (!form.dataAcquisto || !form.scadenza) { mostraToast('Indica data di acquisto e scadenza.', 'error'); return; }
-        const dati = { socioKey: form.socioKey, nome: form.nome, istruttore: form.istruttore.trim(), totale: Number(form.totale), dataAcquisto: form.dataAcquisto, scadenza: form.scadenza, note: (form.note || '').trim() };
+        const dati = { socioKey: form.socioKey, nome: form.nome, istruttore: form.istruttore.trim(), totale: Number(form.totale), dataAcquisto: form.dataAcquisto, scadenza: form.scadenza, note: (form.note || '').trim(), pagato: form.pagato, dataPagamento: form.pagato === true ? (form.dataPagamento || oggiYMD) : '' };
         if (form.id) setPacchetti(prev => prev.map(p => p.id === form.id ? { ...p, ...dati } : p));
         else { const id = nuovoId(); setPacchetti(prev => [...prev, { id, ...dati, lezioni: [] }]); setDettaglio(id); }
         setForm(null);
@@ -2165,11 +2165,12 @@
       const anagDi = (p) => (anagrafiche || []).find(x => x.key === p.socioKey) || {};
       const certPill = (a, rif) => {
         const c = statoCertificato(a, rif || oggiYMD);
-        if (c.stato === 'mancante') return <span className="px-2 py-0.5 rounded text-xs font-bold bg-red-50 text-red-700 border border-red-200">Scadenza mancante</span>;
-        if (c.stato === 'scaduto') return <span className="px-2 py-0.5 rounded text-xs font-bold bg-red-50 text-red-700 border border-red-200">Scaduto il {formatDate(c.scad)}</span>;
-        if (c.stato === 'inscadenza') return <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">Scade il {formatDate(c.scad)} ({c.giorni === 0 ? 'oggi' : `fra ${c.giorni} gg`})</span>;
-        if (c.stato === 'valido') return <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Scade il {formatDate(c.scad)}</span>;
-        return <span className="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200">Non richiesto</span>;
+        const g = (tono, testo) => <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)] ${{ verde: 'bg-emerald-500/10 border-emerald-400/50 text-emerald-800', rosso: 'bg-red-500/10 border-red-300/60 text-red-700', ambra: 'bg-amber-400/15 border-amber-400/50 text-amber-800', grigio: 'bg-slate-500/10 border-slate-300/60 text-slate-600' }[tono]}`}>{testo}</span>;
+        if (c.stato === 'mancante') return g('rosso', 'Scadenza mancante');
+        if (c.stato === 'scaduto') return g('rosso', `Scaduto il ${formatDate(c.scad)}`);
+        if (c.stato === 'inscadenza') return g('ambra', `Scade il ${formatDate(c.scad)} (${c.giorni === 0 ? 'oggi' : `fra ${c.giorni} gg`})`);
+        if (c.stato === 'valido') return g('verde', `Scade il ${formatDate(c.scad)}`);
+        return g('grigio', 'Non richiesto');
       };
       const emailDi = (p) => { const a = (anagrafiche || []).find(x => x.key === p.socioKey); return a ? String(a.email || '').trim() : ''; };
       const emailOk = (e) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(String(e || '').trim());
@@ -2193,10 +2194,18 @@
         if (t.length < 2) return [];
         return (anagrafiche || []).filter(a => a.nome.toLowerCase().includes(t)).slice(0, 8);
       })();
-      const badge = (i) => i.stato === 'esaurito' ? <span className="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200">Esaurito</span>
-        : i.stato === 'scaduto' ? <span className="px-2 py-0.5 rounded text-xs font-bold bg-red-50 text-red-700 border border-red-200">Scaduto</span>
-        : i.inScadenza ? <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">Scade fra {i.giorni} {i.giorni === 1 ? 'giorno' : 'giorni'}</span>
-        : <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Attivo</span>;
+      // pillole liquid glass: vetro tenue con tinta, bordo chiaro e riflesso interno
+      const gp = (tono, testo) => {
+        const t = { verde: 'bg-emerald-500/10 border-emerald-400/50 text-emerald-800', rosso: 'bg-red-500/10 border-red-300/60 text-red-700', ambra: 'bg-amber-400/15 border-amber-400/50 text-amber-800', grigio: 'bg-slate-500/10 border-slate-300/60 text-slate-600' }[tono];
+        return <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)] ${t}`}>{testo}</span>;
+      };
+      const badge = (i) => i.stato === 'esaurito' ? gp('grigio', 'Esaurito')
+        : i.stato === 'scaduto' ? gp('rosso', 'Scaduto')
+        : i.inScadenza ? gp('ambra', `Scade fra ${i.giorni} ${i.giorni === 1 ? 'giorno' : 'giorni'}`)
+        : gp('verde', 'Attivo');
+      // pagamento del pacchetto: true = pagato, false = da pagare, non indicato = da verificare
+      const payPill = (p) => p.pagato === true ? gp('verde', 'Pagato') : p.pagato === false ? gp('rosso', 'Da pagare') : gp('ambra', 'Da verificare');
+      const impostaPagato = (p, val) => setPacchetti(prev => prev.map(x => x.id === p.id ? { ...x, pagato: val, dataPagamento: val ? oggiYMD : '' } : x));
 
       return (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
@@ -2237,14 +2246,14 @@
                     <div key={p.id} className={`bg-white border border-slate-200 rounded-xl overflow-hidden ${i.stato !== 'attivo' ? 'opacity-80' : ''}`}>
                       <div className="px-4 py-3 flex items-center gap-4 cursor-pointer hover:bg-slate-50" onClick={() => { setDettaglio(p.id); setNuovaLez({ data: oggiYMD, ora: '', note: '' }); }} title="Apri il dettaglio e compila le lezioni">
                         <div className="min-w-0 flex-1">
-                          <div className="font-bold text-slate-800 truncate">{p.nome}{r.tutti.length > 1 && <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold align-middle">{r.tutti.length} pacchetti</span>}</div>
+                          <div className="font-bold text-slate-800 truncate">{p.nome}{r.tutti.length > 1 && <span className="ml-2 align-middle">{gp('grigio', `${r.tutti.length} pacchetti`)}</span>}</div>
                           <div className="text-xs text-slate-500">Istruttore: <b className="text-slate-700">{p.istruttore}</b> · acquistato il {formatDate(p.dataAcquisto)} · scade il {formatDate(p.scadenza)}</div>
                         </div>
                         <div className="w-40 shrink-0">
                           <div className="text-sm text-slate-700 text-right"><b>{i.usate}</b>/{p.totale} fatte · <b>{i.rimaste}</b> {i.rimaste === 1 ? 'rimasta' : 'rimaste'}</div>
                           <div className="mt-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className={`h-full ${i.stato === 'attivo' ? 'bg-emerald-500' : 'bg-slate-400'}`} style={{ width: Math.min(100, Math.round(i.usate / (p.totale || 1) * 100)) + '%' }}></div></div>
                         </div>
-                        <div className="shrink-0 w-44 text-right flex flex-col items-end gap-1">{badge(i)}{['mancante', 'scaduto', 'inscadenza'].includes(statoCertificato(anagDi(p), oggiYMD).stato) && certPill(anagDi(p))}</div>
+                        <div className="shrink-0 w-44 text-right flex flex-col items-end gap-1"><div className="flex items-center gap-1.5">{payPill(p)}{badge(i)}</div>{['mancante', 'scaduto', 'inscadenza'].includes(statoCertificato(anagDi(p), oggiYMD).stato) && certPill(anagDi(p))}</div>
                         <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
                           {tel && <a href={`whatsapp://send?phone=${tel}&text=${encodeURIComponent(messaggioPromemoria(p))}`} title="Invia promemoria su WhatsApp" style={{ color: '#25D366', backgroundColor: '#f0fdf4' }} className="p-1.5 rounded-md hover:brightness-95"><WhatsAppIcon size={15}/></a>}
                         </div>
@@ -2271,6 +2280,12 @@
                       <div className="w-80 shrink-0 border-r border-slate-200 bg-slate-50 p-4 flex flex-col gap-3 overflow-hidden">
                         <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 text-sm shrink-0">
                           <div className="flex items-center justify-between">{badge(i)}<span className="text-slate-500">Pacchetto da <b className="text-slate-700">{p.totale}</b></span></div>
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div><div className="text-xs text-slate-500 mb-1">Pagamento</div>{payPill(p)}{p.pagato === true && p.dataPagamento && <span className="ml-2 text-xs text-slate-400">il {formatDate(p.dataPagamento)}</span>}</div>
+                            <div className="inline-flex p-0.5 rounded-full bg-slate-900/[0.06] shadow-[inset_0_1px_2px_rgba(30,58,95,.12)]">
+                              {[[true, 'Pagato'], [false, 'Da pagare']].map(([v, lab]) => <button key={lab} type="button" aria-pressed={p.pagato === v} onClick={() => impostaPagato(p, v)} className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${p.pagato === v ? 'bg-white text-slate-800 shadow-[0_1px_4px_rgba(30,58,95,.22)]' : 'text-slate-500 hover:text-slate-700'}`}>{lab}</button>)}
+                            </div>
+                          </div>
                           <div>
                             <div className="text-slate-500">Istruttore: <b className="text-slate-800">{p.istruttore}</b></div>
                             <div className="text-xs text-slate-400 mt-0.5">dal {formatDate(p.dataAcquisto)} al {formatDate(p.scadenza)}</div>
@@ -2293,7 +2308,7 @@
                             <div className="flex flex-col gap-1.5 flex-1 min-h-0 overflow-y-auto pr-1">
                               {pks.map(x => { const ix = info[x.id]; const sel = x.id === p.id; return (
                                 <button key={x.id} onClick={() => { setDettaglio(x.id); setNuovaLez({ data: oggiYMD, ora: '', note: '' }); }} className={`text-left rounded-lg border px-3 py-2 text-xs transition-colors ${sel ? 'bg-white border-[#1e3a5f] ring-1 ring-[#1e3a5f]' : 'bg-white border-slate-200 hover:border-slate-400'}`}>
-                                  <div className="flex items-center justify-between gap-2"><span className="font-bold text-slate-800">Da {x.totale} · {x.istruttore}</span>{badge(ix)}</div>
+                                  <div className="flex items-center justify-between gap-2"><span className="font-bold text-slate-800">Da {x.totale} · {x.istruttore}</span><span className="flex items-center gap-1">{payPill(x)}{badge(ix)}</span></div>
                                   <div className="text-slate-500 mt-0.5">{formatDate(x.dataAcquisto)} → {formatDate(x.scadenza)} · <b>{ix.usate}</b>/{x.totale} fatte</div>
                                 </button>
                               ); })}
@@ -2301,7 +2316,7 @@
                           </div>
                         ); })()}
                         <div className="mt-auto pt-3 flex items-center justify-between text-xs">
-                          <button onClick={() => setForm({ id: p.id, socioKey: p.socioKey, nome: p.nome, ricerca: '', istruttore: p.istruttore, totale: p.totale, dataAcquisto: p.dataAcquisto, scadenza: p.scadenza, note: p.note || '' })} className="font-semibold text-slate-500 hover:text-slate-800 hover:underline">Modifica pacchetto</button>
+                          <button onClick={() => setForm({ id: p.id, socioKey: p.socioKey, nome: p.nome, ricerca: '', istruttore: p.istruttore, totale: p.totale, dataAcquisto: p.dataAcquisto, scadenza: p.scadenza, note: p.note || '', pagato: p.pagato, dataPagamento: p.dataPagamento || '' })} className="font-semibold text-slate-500 hover:text-slate-800 hover:underline">Modifica pacchetto</button>
                           <button onClick={() => eliminaPacchetto(p)} className="font-semibold text-red-500 hover:text-red-700 hover:underline">Elimina pacchetto</button>
                         </div>
                       </div>
@@ -2426,7 +2441,13 @@
                       <div><label className="block text-xs font-semibold text-slate-500 mb-1">Acquistato il</label><input type="date" value={form.dataAcquisto} onChange={e => setForm({ ...form, dataAcquisto: e.target.value, scadenza: e.target.value ? aggiungiMesiYMD(e.target.value, 12) : form.scadenza })} className="w-full px-2 py-2 border border-slate-300 rounded-md text-sm"/></div>
                       <div><label className="block text-xs font-semibold text-slate-500 mb-1">Scade il <span className="font-normal">(12 mesi)</span></label><input type="date" value={form.scadenza} onChange={e => setForm({ ...form, scadenza: e.target.value })} className="w-full px-2 py-2 border border-slate-300 rounded-md text-sm"/></div>
                     </div>
-                    <div><label className="block text-xs font-semibold text-slate-500 mb-1">Note (facoltative)</label><input type="text" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm" placeholder="es. pagato in contanti, preferisce il martedì" /></div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 mb-1">Pagamento</label>
+                      <div className="inline-flex p-0.5 rounded-full bg-slate-900/[0.06] shadow-[inset_0_1px_2px_rgba(30,58,95,.12)]">
+                        {[[true, 'Pagato'], [false, 'Da pagare']].map(([v, lab]) => <button key={lab} type="button" aria-pressed={form.pagato === v} onClick={() => setForm({ ...form, pagato: v })} className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all ${form.pagato === v ? 'bg-white text-slate-800 shadow-[0_1px_4px_rgba(30,58,95,.22)]' : 'text-slate-500 hover:text-slate-700'}`}>{lab}</button>)}
+                      </div>
+                    </div>
+                    <div><label className="block text-xs font-semibold text-slate-500 mb-1">Note (facoltative)</label><input type="text" value={form.note} onChange={e => setForm({ ...form, note: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-md text-sm" placeholder="es. preferisce il martedì" /></div>
                   </div>
                   <div className="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2">
                     <button onClick={() => setForm(null)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-200 rounded-md">Annulla</button>
@@ -6925,7 +6946,7 @@
                                       <div className="w-1.5 shrink-0 bg-yellow-300"></div>
                                       <div className="p-3 min-w-0">
                                         <div className="text-sm font-bold text-slate-800">Pacchetto da {pk.totale} · <span className="text-blue-700">Lez. Privata</span></div>
-                                        <div className="text-xs text-slate-500 mt-0.5">{pk.istruttore ? `${pk.istruttore} · ` : ''}{st.usate}/{pk.totale} fatte{pk.dataAcquisto ? ` · dal ${formatDate(pk.dataAcquisto)}` : ''}{pk.scadenza ? ` al ${formatDate(pk.scadenza)}` : ''} · {etich}</div>
+                                        <div className="text-xs text-slate-500 mt-0.5">{pk.istruttore ? `${pk.istruttore} · ` : ''}{st.usate}/{pk.totale} fatte{pk.dataAcquisto ? ` · dal ${formatDate(pk.dataAcquisto)}` : ''}{pk.scadenza ? ` al ${formatDate(pk.scadenza)}` : ''} · {etich} · <b className={pk.pagato === true ? 'text-emerald-700' : pk.pagato === false ? 'text-red-600' : 'text-amber-700'}>{pk.pagato === true ? 'Pagato' : pk.pagato === false ? 'Da pagare' : 'Pagamento da verificare'}</b></div>
                                       </div>
                                     </div>
                                   );
