@@ -9187,33 +9187,15 @@
                                       <tr><td colSpan="7" className="p-6 text-center text-slate-400 italic">Nessun iscritto attivo in questa settimana.</td></tr>
                                     )}
                                   </tbody>
+                                  {/* chi non è in periodo: in coda, nella stessa tabella, in grigio */}
+                                  {inattivi.length > 0 && mostraFuoriPeriodo && (
+                                    <tbody className="opacity-60 grayscale [&>tr]:bg-slate-400/10 border-t-2 border-slate-300/60">
+                                      {editModal.partecipanti.map((p, i) => !isAttivoInSettimana(p, inizioSettimana) ? renderRigaPartecipante(p, i) : null)}
+                                    </tbody>
+                                  )}
                                 </table>
                               </div>
 
-                              {/* SEZIONE INATTIVI */}
-                              {inattivi.length > 0 && mostraFuoriPeriodo && (
-                                <>
-                                  <div className="overflow-x-auto w-full opacity-75 grayscale-[30%] border-t border-slate-200/70 mt-2">
-                                    <table className="w-full text-left text-sm whitespace-nowrap min-w-[820px]">
-                                      {/* Intestazione nascosta per mantenere allineate le colonne con la prima tabella */}
-                                      <thead className="invisible h-0">
-                                        <tr>
-                                          <th className="w-[26%]"></th>
-                                          <th className="w-[11%]"></th>
-                                          <th className="w-[16%]"></th>
-                                          <th className="w-[16%]"></th>
-                                          <th className="w-[12%]"></th>
-                                          <th className="w-[11%]"></th>
-                                          <th className="w-36"></th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {editModal.partecipanti.map((p, i) => !isAttivoInSettimana(p, inizioSettimana) ? renderRigaPartecipante(p, i) : null)}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                </>
-                              )}
                             </div>
                           );
                         })()}
