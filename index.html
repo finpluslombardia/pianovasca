@@ -3221,6 +3221,8 @@
       const [msgCorso, setMsgCorso] = useState(false); // finestra "Scrivi a tutto il corso" (sul corso aperto in editModal)
       const [schedaSocio, setSchedaSocio] = useState(null); // partecipante di cui mostrare la scheda anagrafica
       const [schedaTab, setSchedaTab] = useState('corsi'); // scheda aperta: 'corsi', 'pagamenti' o 'messaggi'
+      const [mostraFuoriPeriodo, setMostraFuoriPeriodo] = useState(false);
+      useEffect(() => { if (!editModal) setMostraFuoriPeriodo(false); }, [!!editModal]);
       const [pagSlot1, setPagSlot1] = useState(null); const [pagSlot2, setPagSlot2] = useState(null);
       const [pagamentiDi, setPagamentiDi] = useState(null); // { nome, corso }: persona (e corso) di cui si mostra il registro pagamenti (dal tasto € nei corsi)
       // nome con cui un corso compare tra le voci di pagamento (es. "Aquafitness - Aquagym")
@@ -9159,6 +9161,15 @@
 
                           return (
                             <div className="flex flex-col min-h-full">
+                              {/* INTERRUTTORE: mostra anche chi non è in periodo (di default nascosti) */}
+                              {inattivi.length > 0 && (
+                                <div className="flex justify-end px-3 pt-2 pb-1">
+                                  <button type="button" onClick={() => setMostraFuoriPeriodo(v => !v)} aria-pressed={mostraFuoriPeriodo} title="Persone iscritte al corso ma non in periodo in questa settimana (es. primo periodo concluso)" className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold border transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,.8)] ${mostraFuoriPeriodo ? 'bg-slate-700/10 border-slate-400/60 text-slate-700' : 'bg-white/50 border-white/80 text-slate-500 hover:bg-white/80'}`}>
+                                    <span className={`inline-block w-7 h-4 rounded-full relative transition-colors ${mostraFuoriPeriodo ? 'bg-slate-600' : 'bg-slate-300'}`}><span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${mostraFuoriPeriodo ? 'left-3.5' : 'left-0.5'}`}></span></span>
+                                    Mostra non in periodo ({inattivi.length})
+                                  </button>
+                                </div>
+                              )}
                               {/* SEZIONE ATTIVI */}
                               <div className="overflow-x-auto w-full">
                                 <table className="w-full text-left text-sm whitespace-nowrap min-w-[820px]">
@@ -9183,13 +9194,9 @@
                               </div>
 
                               {/* SEZIONE INATTIVI */}
-                              {inattivi.length > 0 && (
+                              {inattivi.length > 0 && mostraFuoriPeriodo && (
                                 <>
-                                  <div className="bg-slate-50 px-4 py-2 border-y border-slate-200 flex justify-between items-center mt-auto sticky top-0 z-10">
-                                    <span className="font-bold text-slate-500 text-sm uppercase tracking-wider">Altri iscritti (Fuori periodo)</span>
-                                    <span className="bg-slate-200 text-slate-600 text-xs font-bold px-2 py-0.5 rounded-full">{inattivi.length}</span>
-                                  </div>
-                                  <div className="overflow-x-auto w-full opacity-75 grayscale-[30%]">
+                                  <div className="overflow-x-auto w-full opacity-75 grayscale-[30%] border-t border-slate-200/70 mt-2">
                                     <table className="w-full text-left text-sm whitespace-nowrap min-w-[820px]">
                                       {/* Intestazione nascosta per mantenere allineate le colonne con la prima tabella */}
                                       <thead className="invisible h-0">
