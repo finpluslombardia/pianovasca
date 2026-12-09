@@ -2980,7 +2980,9 @@
       const dataAggiunta = (vecchio && vecchio.dataAggiunta) || '';
       if (vf.length && nf.length && nf[nf.length - 1] > vf[vf.length - 1]) {
         const oggi = new Date(); const pad = (n) => String(n).padStart(2, '0');
-        return { ...nuovo, dataAggiunta: `${oggi.getFullYear()}-${pad(oggi.getMonth() + 1)}-${pad(oggi.getDate())}`, messaggioInviato: false };
+        const chiave = (x) => `${x.inizio}|${x.fine}`; const vecchie = new Set(((vecchio && vecchio.iscrizioni) || []).map(chiave));
+        const nuoviPeriodi = (nuovo.iscrizioni || []).filter(x => x && (x.inizio || x.fine) && !vecchie.has(chiave(x)));   // nel messaggio compaiono solo i periodi nuovi
+        return { ...nuovo, dataAggiunta: `${oggi.getFullYear()}-${pad(oggi.getMonth() + 1)}-${pad(oggi.getDate())}`, messaggioInviato: false, rinnovoIscrizioni: nuoviPeriodi };
       }
       return { ...nuovo, dataAggiunta };
     };
@@ -4678,7 +4680,7 @@
                   if (!p.messaggioInviato) voce.inviato = false;
                   const giaPresente = voce.corsi.some(co => co.nomeCorso === nomeCorsoStr && co.oraInizio === c.oraInizio && co.giorno === c.giorno);
                   if (!giaPresente) {
-                      voce.corsi.push({ nomeCorso: nomeCorsoStr, giorno: c.giorno, oraInizio: c.oraInizio || '', periodo: formattaPeriodoIscrizione(p.iscrizioni) });
+                      voce.corsi.push({ nomeCorso: nomeCorsoStr, giorno: c.giorno, oraInizio: c.oraInizio || '', periodo: formattaPeriodoIscrizione(Array.isArray(p.rinnovoIscrizioni) && p.rinnovoIscrizioni.length ? p.rinnovoIscrizioni : p.iscrizioni) });
                   }
               });
           });
