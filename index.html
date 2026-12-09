@@ -2971,6 +2971,19 @@
       return `${d}/${m}/${y}`;
     };
 
+    // Rinnovo: se a una persona già presente in un corso viene aggiunto un periodo che finisce DOPO tutti i
+    // precedenti (es. il secondo periodo), la scheda torna fra i "Nuovi inserimenti" di oggi (con la spunta
+    // "messaggio inviato" azzerata) così si può mandare il messaggio. Altrimenti la data di primo inserimento non cambia.
+    const conRinnovo = (vecchio, nuovo) => {
+      const fini = (arr) => (arr || []).filter(x => x && x.fine).map(x => x.fine).sort();
+      const vf = fini(vecchio && vecchio.iscrizioni), nf = fini(nuovo && nuovo.iscrizioni);
+      const dataAggiunta = (vecchio && vecchio.dataAggiunta) || '';
+      if (vf.length && nf.length && nf[nf.length - 1] > vf[vf.length - 1]) {
+        const oggi = new Date(); const pad = (n) => String(n).padStart(2, '0');
+        return { ...nuovo, dataAggiunta: `${oggi.getFullYear()}-${pad(oggi.getMonth() + 1)}-${pad(oggi.getDate())}`, messaggioInviato: false };
+      }
+      return { ...nuovo, dataAggiunta };
+    };
     const toYMD = (date) => {
       const d = new Date(date);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -5369,7 +5382,7 @@
                     // data di primo inserimento resta quella originale, non viene "ritimbrata".
                     const existingIndex = partecipanti.findIndex(p => p && p.nome && p.nome.toLowerCase().trim() === nomeNormRapido);
                     if (existingIndex !== -1) {
-                        partecipanti[existingIndex] = { ...datiPartecipante, dataAggiunta: partecipanti[existingIndex].dataAggiunta || '' };
+                        partecipanti[existingIndex] = conRinnovo(partecipanti[existingIndex], datiPartecipante);
                     } else {
                         // Nuovo inserimento vero e proprio: qui, e solo qui, registriamo la data
                         // odierna (usata dal pannello "Inseriti Oggi" per il messaggio WhatsApp).
@@ -5645,7 +5658,7 @@
             // Stiamo modificando una persona già presente nel corso (es. certificato, documenti,
             // tessera): la data di primo inserimento NON va mai toccata, qualunque sia il suo valore
             // attuale (anche se mancante, perché aggiunta prima dell'introduzione di questo campo).
-            nuoviPartecipanti[editingPartecipanteIndex] = { ...partecipantePulito, dataAggiunta: nuoviPartecipanti[editingPartecipanteIndex]?.dataAggiunta || '' };
+            nuoviPartecipanti[editingPartecipanteIndex] = conRinnovo(nuoviPartecipanti[editingPartecipanteIndex], partecipantePulito);
           } else {
             // Nuovo inserimento vero e proprio: qui, e solo qui, registriamo la data odierna.
             nuoviPartecipanti.push({ ...partecipantePulito, dataAggiunta: toYMD(new Date()) });
@@ -5770,12 +5783,12 @@
 
             if (editingPartecipanteIndex !== null) {
               // Modifica di una persona già in elenco: la data di primo inserimento non cambia mai.
-              finalPartecipanti[editingPartecipanteIndex] = { ...partecipantePulito, dataAggiunta: finalPartecipanti[editingPartecipanteIndex]?.dataAggiunta || '' };
+              finalPartecipanti[editingPartecipanteIndex] = conRinnovo(finalPartecipanti[editingPartecipanteIndex], partecipantePulito);
             } else {
               const existingIndex = finalPartecipanti.findIndex(p => p.nome.toLowerCase().trim() === nomeNorm);
               if(existingIndex !== -1) {
                   // Nome già presente in lista: anche questa è una modifica, non un nuovo inserimento.
-                  finalPartecipanti[existingIndex] = { ...partecipantePulito, dataAggiunta: finalPartecipanti[existingIndex].dataAggiunta || '' };
+                  finalPartecipanti[existingIndex] = conRinnovo(finalPartecipanti[existingIndex], partecipantePulito);
               } else {
                   // Nuovo inserimento vero e proprio: qui, e solo qui, registriamo la data odierna.
                   finalPartecipanti.push({ ...partecipantePulito, dataAggiunta: toYMD(new Date()) });
