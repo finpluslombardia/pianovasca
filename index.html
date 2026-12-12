@@ -5656,24 +5656,25 @@
             iscrizioni: (nuovoPartecipante.iscrizioni || []).filter(i => i.inizio || i.fine)
         };
 
-        setEditModal(prev => {
-          let nuoviPartecipanti = [...prev.partecipanti];
-          if (editingPartecipanteIndex !== null) {
-            // Stiamo modificando una persona già presente nel corso (es. certificato, documenti,
-            // tessera): la data di primo inserimento NON va mai toccata, qualunque sia il suo valore
-            // attuale (anche se mancante, perché aggiunta prima dell'introduzione di questo campo).
-            nuoviPartecipanti[editingPartecipanteIndex] = conRinnovo(nuoviPartecipanti[editingPartecipanteIndex], partecipantePulito);
-          } else {
-            // Nuovo inserimento vero e proprio: qui, e solo qui, registriamo la data odierna.
-            nuoviPartecipanti.push({ ...partecipantePulito, dataAggiunta: toYMD(new Date()) });
-          }
+        let nuoviPartecipanti = [...editModal.partecipanti];
+        if (editingPartecipanteIndex !== null) {
+          // Stiamo modificando una persona già presente nel corso (es. certificato, documenti,
+          // tessera): la data di primo inserimento NON va mai toccata (salvo rinnovo, vedi conRinnovo).
+          nuoviPartecipanti[editingPartecipanteIndex] = conRinnovo(nuoviPartecipanti[editingPartecipanteIndex], partecipantePulito);
+        } else {
+          // Nuovo inserimento vero e proprio: qui, e solo qui, registriamo la data odierna.
+          nuoviPartecipanti.push({ ...partecipantePulito, dataAggiunta: toYMD(new Date()) });
+        }
+        // Mantiene l'ordine alfabetico
+        nuoviPartecipanti.sort((a, b) => a.nome.localeCompare(b.nome));
+        setEditModal(prev => ({ ...prev, partecipanti: nuoviPartecipanti, tab: 'iscritti' }));
 
-          // Mantiene l'ordine alfabetico
-          nuoviPartecipanti.sort((a, b) => a.nome.localeCompare(b.nome));
+        // Salvataggio immediato: non serve più premere "Salva Tutto" per non perdere la modifica
+        // (solo per corsi già esistenti nel piano; un corso nuovo si crea con "Salva Tutto").
+        if (editModal.corsoOriginale && editModal.corsoOriginale.keys && editModal.corsoOriginale.keys.length > 0) {
+          salvaModificheModal(null, { partecipanti: nuoviPartecipanti });
+        }
 
-          return { ...prev, partecipanti: nuoviPartecipanti, tab: 'iscritti' };
-        });
-        
         setNuovoPartecipante({ nome: '', anno: '', dataNascita: '', scadCertificato: '', documentiFirmati: '', card: '', telefono: '', email: '', iscrizioni: [{inizio: '', fine: ''}] });
         setEditingPartecipanteIndex(null);
         setShowAddForm(false);
@@ -5744,9 +5745,12 @@
         mostraToast(`${p.nome} spostato/a in ${etichettaD}`);
       };
 
-      const salvaModificheModal = (e) => {
+      // opzioni = { partecipanti } → salvataggio immediato dei SOLI partecipanti (da "Salva Modifica" / "Aggiungi alla lista"):
+      // scrive subito la lista nelle celle esistenti del corso, senza toccare le impostazioni del corso e senza chiudere la finestra.
+      const salvaModificheModal = (e, opzioni) => {
         if (e && e.preventDefault) e.preventDefault();
-        if (editModal.corsie.length === 0) return alert("Seleziona almeno una corsia!");
+        const solo = !!(opzioni && Array.isArray(opzioni.partecipanti));
+        if (!solo && editModal.corsie.length === 0) return alert("Seleziona almeno una corsia!");
 
         // BUGFIX: controlliamo PRIMA di salvare se la nuova posizione (giorno/ora/corsia) del
         // corso va a occupare una cella già usata da UN ALTRO corso (escludendo le celle
@@ -5763,7 +5767,7 @@
                 conflitti.push(`${GIORNI[editModal.giorno]} ${editModal.oraInizio} - Corsia ${c}${nIscritti > 0 ? ` (${nIscritti} iscritti)` : ''}`);
             }
         });
-        if (conflitti.length > 0) {
+        if (!solo && conflitti.length > 0) {
             const conferma = window.confirm(
                 `Attenzione: in queste corsie/orari è già presente un altro corso, che verrebbe SOSTITUITO (con eventuali iscritti persi):\n\n${conflitti.join('\n')}\n\nVuoi continuare comunque e sovrascriverli?`
             );
@@ -5771,10 +5775,10 @@
         }
         
         // Recupera i partecipanti già confermati nella lista
-        let finalPartecipanti = [...editModal.partecipanti];
+        let finalPartecipanti = solo ? [...opzioni.partecipanti] : [...editModal.partecipanti];
         
         // Se l'utente ha compilato il nome ma ha dimenticato di cliccare "Aggiungi alla lista", lo salviamo in automatico!
-        if (nuovoPartecipante && nuovoPartecipante.nome && nuovoPartecipante.nome.trim() !== '') {
+        if (!solo && nuovoPartecipante && nuovoPartecipante.nome && nuovoPartecipante.nome.trim() !== '') {
             const partecipantePulito = {
                 ...nuovoPartecipante,
                 nome: normalizzaNome(nuovoPartecipante.nome),
@@ -5830,7 +5834,7 @@
           const nuovoPiano = { ...prevSeason };
           
           // Elimina chiavi vecchie
-          editModal.corsoOriginale.keys.forEach(k => delete nuovoPiano[k]);
+          if (!solo) editModal.corsoOriginale.keys.forEach(k => delete nuovoPiano[k]);
           
           // --- Sincronizzazione globale dei certificati medici, anagrafica e documenti firmati ---
           const mapAggiornamenti = new Map();
@@ -5868,6 +5872,12 @@
           });
           // --- Fine Sincronizzazione ---
           
+          // Salvataggio immediato dei soli partecipanti: aggiorna la lista nelle celle esistenti del corso
+          if (solo) {
+              editModal.corsoOriginale.keys.forEach(k => { if (nuovoPiano[k]) nuovoPiano[k] = { ...nuovoPiano[k], partecipanti: finalPartecipanti }; });
+              return { ...prevTutti, [stagioneSelezionata]: nuovoPiano };
+          }
+
           // Crea con nuovi dati
           editModal.corsie.forEach(c => {
               nuovoPiano[`${editModal.vasca}-${editModal.giorno}-${editModal.oraInizio}-${c}`] = { 
@@ -5885,6 +5895,7 @@
           return { ...prevTutti, [stagioneSelezionata]: nuovoPiano };
         });
         
+        if (solo) { mostraToast("Partecipante salvato."); return; }
         setEditModal(null);
         setNuovoPartecipante({ nome: '', anno: '', dataNascita: '', scadCertificato: '', documentiFirmati: '', card: '', telefono: '', email: '', iscrizioni: [{inizio: '', fine: ''}] });
         setEditingPartecipanteIndex(null);
@@ -6730,7 +6741,7 @@
 
           {/* --- MODALE RICERCA SOCIO --- */}
           {isSearchModalOpen && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => setIsSearchModalOpen(false))(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh]">
                 <div className="px-5 py-4 bg-[#1e3a5f] text-white flex justify-between items-center">
                   <h3 className="font-bold text-xl flex items-center gap-2"><SearchIcon size={24}/> Cerca Socio</h3>
@@ -7465,7 +7476,7 @@
 
           {/* --- MODALE SCADENZE CERTIFICATI --- */}
           {isScadenzeModalOpen && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => setIsScadenzeModalOpen(false))(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col h-[85vh] max-h-[800px]">
                 <div className="px-2 pt-2 flex flex-col bg-[#1e3a5f] text-white">
                   <div className="flex justify-between items-center px-3 pb-3 pt-1 mb-1 border-b border-white/20">
@@ -7611,7 +7622,7 @@
 
           {/* --- MODALE INSERITI OGGI --- */}
           {isInseritiOggiOpen && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => { setIsInseritiOggiOpen(false); setPersonaOggiEspansa(null); })(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col h-[85vh] max-h-[800px]">
                 <div className="px-2 pt-2 flex flex-col bg-[#1e3a5f] text-white">
                   <div className="flex justify-between items-center px-3 pb-3 pt-1 mb-1 border-b border-white/20">
@@ -7905,7 +7916,7 @@
 
           {/* --- MODALE LISTA D'ATTESA (contatti da ricontattare) --- */}
           {isListaAttesaOpen && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => setIsListaAttesaOpen(false))(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl flex flex-col overflow-hidden h-[85vh] max-h-[800px]">
                 <div className="px-5 py-4 bg-[#1e3a5f] text-white flex justify-between items-center gap-3 flex-wrap rounded-t-2xl">
                   <h3 className="font-bold text-xl flex items-center gap-2"><ClipboardListIcon size={24}/> Lista d'Attesa</h3>
@@ -8134,7 +8145,7 @@
             const infoCorso = c.motivazione === 'corso' ? attivita.find(a => a.id === c.corsoRichiesto) : null;
             const etichettaMotivazione = c.motivazione === 'private' ? 'Private' : c.motivazione === 'corso' ? `Apertura/Inserimento Corso — ${infoCorso ? infoCorso.name : '-'}${extraCorsoAttesa(c) ? ' · ' + extraCorsoAttesa(c) : ''}` : c.motivazione === 'prova' ? 'Prova' : c.motivazione === 'altro' ? 'Informazioni/Altro' : '-';
             return (
-              <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+              <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => setDettaglioContattoAttesa(null))(); }}>
                 <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh]">
                   <div className="px-5 py-4 bg-slate-800 text-white flex justify-between items-center">
                     <h3 className="font-bold text-lg flex items-center gap-2"><ClipboardListIcon size={20}/> Dettaglio Contatto</h3>
@@ -8203,7 +8214,7 @@
 
           {/* --- MODALE FORM NUOVO/MODIFICA CONTATTO ATTESA --- */}
           {isFormAttesaOpen && (
-            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (annullaModificaContattoAttesa)(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col h-[85vh] max-h-[800px]">
                 <div className="px-5 py-4 bg-[#1e3a5f] text-white flex justify-between items-center">
                   <h3 className="font-bold text-xl flex items-center gap-2">
@@ -8319,7 +8330,7 @@
           
           {/* --- MODALE AGGIUNGI UTENTE RAPIDO --- */}
           {isAddUserModalOpen && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => setIsAddUserModalOpen(false))(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh]">
                 <div className="px-5 py-4 bg-blue-600 text-white flex justify-between items-center">
                   <h3 className="font-bold text-xl flex items-center gap-2"><UserPlusIcon size={24}/> Aggiungi Utente</h3>
@@ -8512,7 +8523,7 @@
 
           {/* --- MODALE ORDINA STAGIONI --- */}
           {isGestioneStagioniOpen && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => { setStagioneInRinomina(null); setIsGestioneStagioniOpen(false); })(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh]">
                 <div className="px-5 py-4 bg-slate-800 text-white flex justify-between items-center">
                   <h3 className="font-bold text-lg flex items-center gap-2">Gestione Stagioni</h3>
@@ -8589,7 +8600,7 @@
 
           {/* --- MODALE ANTEPRIMA IMPORTAZIONE SOCI --- */}
           {importaSociPreview && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (annullaImportazioneSoci)(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh]">
                 <div className="px-5 py-4 bg-slate-800 text-white flex justify-between items-center">
                   <h3 className="font-bold text-lg flex items-center gap-2">Anteprima Importazione Soci</h3>
@@ -8640,7 +8651,7 @@
 
           {/* --- MODALE AGGIUNGI CORSO --- */}
           {isAddModalOpen && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => setIsAddModalOpen(false))(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh]">
                 <div className="px-5 py-4 bg-blue-600 text-white flex justify-between items-center">
                   <h3 className="font-bold text-xl flex items-center gap-2"><PlusIcon size={24}/> Aggiungi Corso</h3>
@@ -8782,7 +8793,7 @@
 
           {/* --- MODALE EDIT CORSO (CON TAB PARTECIPANTI) --- */}
           {editModal && (
-            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onMouseDown={e => { if (e.target === e.currentTarget) (() => setEditModal(null))(); }}>
               <div className="bg-white rounded-2xl shadow-xl w-full max-w-6xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col h-[85vh] max-h-[800px]">
                 
                 {/* Header Tabulato */}
