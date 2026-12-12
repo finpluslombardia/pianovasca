@@ -7640,7 +7640,7 @@
                   {inseritiOggi.length === 0 ? (
                     <div className="p-8 text-center text-slate-400">Nessuna nuova iscrizione registrata oggi.</div>
                   ) : (
-                    <ul className="divide-y divide-slate-100">
+                    <ul className="divide-y divide-slate-300/60">
                       {inseritiOggi.map((persona, i) => {
                         const key = persona.nome.toLowerCase().trim();
                         const espansa = personaOggiEspansa === key;
@@ -7703,7 +7703,7 @@
                     {spostamentiOggi.length === 0 ? (
                       <div className="p-8 text-center text-slate-400">Nessuno spostamento di corso registrato oggi.<div className="text-xs mt-1">Si registrano con i tre pallini → "Sposta in un altro corso…" nella lista iscritti.</div></div>
                     ) : (
-                      <ul className="divide-y divide-slate-100">
+                      <ul className="divide-y divide-slate-300/60">
                         {spostamentiOggi.map(v => {
                           const num = numeroPerWhatsapp(v.telefono);
                           const testo = messaggioSpostamento(v);
@@ -7742,7 +7742,7 @@
                     {certificatiScadutiOggi.length === 0 ? (
                       <div className="p-8 text-center text-slate-400">Nessun certificato scaduto tra gli iscritti ai corsi di oggi.</div>
                     ) : (
-                      <ul className="divide-y divide-slate-100">
+                      <ul className="divide-y divide-slate-300/60">
                         {certificatiScadutiOggi.map((u, i) => {
                           const num = numeroPerWhatsapp(u.telefono);
                           return (
@@ -7778,7 +7778,7 @@
                     ) : (
                       <>
                         <div className="px-5 py-2 border-b border-slate-100 text-xs text-slate-500">Il primo periodo termina il {formatDate(statoRinnovi.fine)} ({statoRinnovi.giorniAlla >= 0 ? `tra ${statoRinnovi.giorniAlla} giorni` : `${-statoRinnovi.giorniAlla} giorni fa`}).</div>
-                        <ul className="divide-y divide-slate-100">{statoRinnovi.daRinnovare.map(r => renderRigaRinnovo(r))}</ul>
+                        <ul className="divide-y divide-slate-300/60">{statoRinnovi.daRinnovare.map(r => renderRigaRinnovo(r))}</ul>
                       </>
                     )}
                   </div>
@@ -7789,7 +7789,7 @@
                     {tirocinantiOggi.length === 0 ? (
                       <div className="p-8 text-center text-slate-400">Nessun tirocinante in turno oggi.</div>
                     ) : (
-                      <ul className="divide-y divide-slate-100">
+                      <ul className="divide-y divide-slate-300/60">
                         {tirocinantiOggi.map(({ p, x, conflitto }) => {
                           const col = COLORI_TIROCINIO[p.attivita] || COLORI_TIROCINIO['Istruttore'];
                           const target = ORE_TIROCINIO[p.attivita] || 0;
@@ -7819,7 +7819,7 @@
                 {compleanniOggi.length === 0 ? (
                   <div className="p-6 text-center text-slate-400">Nessun compleanno oggi.</div>
                 ) : (
-                  <ul className="divide-y divide-slate-100">
+                  <ul className="divide-y divide-slate-300/60">
                     {compleanniOggi.map((persona, i) => {
                       const num = numeroPerWhatsapp(persona.telefono);
                       const testo = messaggioCompleanno(persona.nome, persona.eta);
