@@ -6781,8 +6781,12 @@
                   {searchQuery.length > 0 && searchQuery.length < 2 && !filtriRicAttivi ? (
                     <div className="p-8 text-center text-slate-500">Digita almeno 2 caratteri per cercare...</div>
                   ) : searchResults.length > 0 ? (
-                    <ul className="divide-y divide-slate-100">
+                    <ul>
                       {searchResults.slice(0, 300).map((res, i) => {
+                        // riga di separazione: più scura tra persone diverse, chiara tra i corsi della stessa persona
+                        const prevRes = i > 0 ? searchResults[i - 1] : null;
+                        const stessaPersona = !!prevRes && (prevRes.partecipante.nome || '').toLowerCase().trim() === (res.partecipante.nome || '').toLowerCase().trim();
+                        const bordoRiga = i === 0 ? '' : stessaPersona ? 'border-t border-slate-100' : 'border-t border-slate-300/60';
                         const infoAtt = attivita.find(a => a.id === res.corso.data.id);
                         const nomeLiv = infoAtt?.isFreeTextLevel ? res.corso.data.livello : infoAtt?.levels?.find(l => l.val === res.corso.data.livello)?.name;
                         const nomeCompleto = nomeLiv ? `${infoAtt?.name} - ${nomeLiv}` : infoAtt?.name;
@@ -6801,7 +6805,7 @@
                         const chipBase = 'px-2 py-0.5 rounded font-bold border text-sm';
 
                         return (
-                          <li key={i} className="hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between gap-4 px-5 py-3 group" onClick={() => apriCorsoDaRicerca(res.corso, res.partecipante.nome)}>
+                          <li key={i} className={`hover:bg-slate-50 transition-colors cursor-pointer flex items-center justify-between gap-4 px-5 py-3 group ${bordoRiga}`} onClick={() => apriCorsoDaRicerca(res.corso, res.partecipante.nome)}>
                             <div className="min-w-0">
                               <div className="font-semibold text-base text-slate-800">
                                 {res.partecipante.nome}
