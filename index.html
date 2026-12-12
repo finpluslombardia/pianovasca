@@ -4632,9 +4632,9 @@
                   </button>
                   <div className="flex-1 min-w-0">
                       <div className={`font-semibold text-sm ${r.inviato || r.rinnovato ? 'text-slate-400' : 'text-slate-800'} ${r.inviato ? 'line-through' : ''}`}>{r.nome}</div>
-                      <div className="flex flex-wrap gap-1.5 mt-1">{r.corsi.map((c, i) => <span key={i} className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-bold border border-slate-200 text-xs">{c}</span>)}</div>
+                      <div className="flex flex-wrap gap-1.5 mt-1">{r.corsi.map((c, i) => <span key={i} className="bg-slate-500/10 px-2.5 py-0.5 rounded-full text-slate-700 font-bold border border-slate-300/60 text-xs whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{c}</span>)}</div>
                   </div>
-                  <span className={`shrink-0 text-[11px] font-bold uppercase px-2 py-1 rounded-full ${r.rinnovato ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>{r.rinnovato ? 'Già rinnovato' : 'Da rinnovare'}</span>
+                  <span className={`shrink-0 text-[11px] font-bold uppercase px-2 py-1 rounded-full border shadow-[inset_0_1px_0_rgba(255,255,255,.8)] ${r.rinnovato ? 'bg-emerald-500/10 border-emerald-400/50 text-emerald-800' : 'bg-amber-400/15 border-amber-400/50 text-amber-800'}`}>{r.rinnovato ? 'Già rinnovato' : 'Da rinnovare'}</span>
                   {num
                       ? <a href={`whatsapp://send?phone=${num}&text=${encodeURIComponent(messaggioRinnovo(r))}`} title="Proponi il rinnovo su WhatsApp" className="shrink-0 p-2 rounded-md text-[#25D366] hover:text-[#1ebe57] bg-green-50 hover:bg-green-100"><WhatsAppIcon size={18}/></a>
                       : <span title="Numero di telefono mancante" className="shrink-0 p-2 rounded-md text-slate-300 bg-slate-100 cursor-not-allowed"><WhatsAppIcon size={18}/></span>}
@@ -7660,7 +7660,7 @@
                                   <div className={`font-semibold text-sm ${persona.inviato ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{persona.nome}</div>
                                   <div className="text-sm font-medium text-slate-500 flex items-center gap-2 flex-wrap mt-1">
                                     {persona.corsi.map((c, ci) => (
-                                      <span key={ci} className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-bold border border-slate-200 text-xs">
+                                      <span key={ci} className="bg-slate-500/10 px-2.5 py-0.5 rounded-full text-slate-700 font-bold border border-slate-300/60 text-xs whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">
                                         {GIORNI[c.giorno].substring(0,3)} {c.oraInizio} · {c.nomeCorso}{c.periodo ? ` · ${c.periodo}` : ''}
                                       </span>
                                     ))}
@@ -7715,9 +7715,9 @@
                               <div className="min-w-0 flex-1">
                                 <div className={`font-semibold text-sm ${v.inviato ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{v.nome}</div>
                                 <div className="text-sm text-slate-500 flex items-center gap-2 flex-wrap mt-1">
-                                  <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-500 font-bold border border-slate-200 text-xs">{v.da || 'Corso precedente'}</span>
+                                  <span className="bg-slate-500/10 px-2.5 py-0.5 rounded-full text-slate-500 font-bold border border-slate-300/60 text-xs whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{v.da || 'Corso precedente'}</span>
                                   <span className="text-slate-400">→</span>
-                                  {v.a.map((x, i) => <span key={i} className="bg-blue-50 px-2 py-0.5 rounded text-blue-800 font-bold border border-blue-200 text-xs">{GIORNI[x.giorno].substring(0, 3)} {x.oraInizio} · {x.nomeCorso}</span>)}
+                                  {v.a.map((x, i) => <span key={i} className="bg-blue-500/10 px-2.5 py-0.5 rounded-full text-blue-800 font-bold border border-blue-300/60 text-xs whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{GIORNI[x.giorno].substring(0, 3)} {x.oraInizio} · {x.nomeCorso}</span>)}
                                 </div>
                               </div>
                               {num
@@ -7749,10 +7749,10 @@
                           <li key={i} className="flex items-center justify-between gap-3 px-4 py-2.5">
                             <div className="min-w-0">
                               <div className="font-semibold text-sm text-slate-800">{u.nome}</div>
-                              <div className="flex flex-wrap gap-1.5 mt-1">{u.corsiOggi.map((c, ci) => <span key={ci} className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-bold border border-slate-200 text-xs">{c.oraInizio} · {c.nomeCorso}</span>)}</div>
+                              <div className="flex flex-wrap gap-1.5 mt-1">{u.corsiOggi.map((c, ci) => <span key={ci} className="bg-slate-500/10 px-2.5 py-0.5 rounded-full text-slate-700 font-bold border border-slate-300/60 text-xs whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{c.oraInizio} · {c.nomeCorso}</span>)}</div>
                             </div>
                             <div className="shrink-0 flex items-center gap-3">
-                              <span className="text-xs font-bold px-2 py-1 rounded-full bg-red-100 text-red-700">{u.mancante ? 'Certificato mancante' : `Scaduto ${formatDate(u.scadCertificato)}`}</span>
+                              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-red-500/10 border border-red-300/60 text-red-700 shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{u.mancante ? 'Certificato mancante' : `Scaduto ${formatDate(u.scadCertificato)}`}</span>
                               {num
                                 ? <a href={`whatsapp://send?phone=${num}`} title="Apri chat WhatsApp" style={{ color: '#25D366', backgroundColor: '#f0fdf4' }} className="p-2 rounded-md hover:bg-green-100 transition-colors"><WhatsAppIcon size={18}/></a>
                                 : <span title="Numero di telefono mancante" style={{ color: '#cbd5e1', backgroundColor: '#f1f5f9' }} className="p-2 rounded-md cursor-not-allowed"><WhatsAppIcon size={18}/></span>}
@@ -7804,7 +7804,7 @@
                                   {x.nota ? <span className="text-slate-500">· {x.nota}</span> : null}
                                 </div>
                               </div>
-                              {conflitto && <span className="shrink-0 px-2 py-0.5 bg-red-100 text-red-700 border border-red-300 rounded text-xs font-bold">Più di {MAX_CONTEMPORANEI} insieme</span>}
+                              {conflitto && <span className="shrink-0 px-2.5 py-0.5 bg-red-500/10 text-red-700 border border-red-300/60 rounded-full text-xs font-bold shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">Più di {MAX_CONTEMPORANEI} insieme</span>}
                             </li>
                           );
                         })}
@@ -7832,7 +7832,7 @@
                             <div className={`font-semibold text-sm ${persona.inviato ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{persona.nome} <span className="font-medium text-slate-500">· {persona.eta} anni</span></div>
                             <div className="text-sm font-medium text-slate-500 flex items-center gap-2 flex-wrap mt-1">
                               {persona.corsi.map((c, ci) => (
-                                <span key={ci} className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-bold border border-slate-200 text-xs">{GIORNI[c.giorno].substring(0,3)} {c.oraInizio} · {c.nomeCorso}</span>
+                                <span key={ci} className="bg-slate-500/10 px-2.5 py-0.5 rounded-full text-slate-700 font-bold border border-slate-300/60 text-xs whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{GIORNI[c.giorno].substring(0,3)} {c.oraInizio} · {c.nomeCorso}</span>
                               ))}
                             </div>
                           </div>
