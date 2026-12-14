@@ -1379,8 +1379,8 @@
         <div className="min-w-0">
           <div className="font-bold text-slate-800">{c.al === c.dal ? formatDate(c.dal) : `Dal ${formatDate(c.dal)} al ${formatDate(c.al)}`}</div>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
-            <span className="px-1.5 py-0.5 rounded font-semibold bg-slate-100 text-slate-600 border border-slate-200">{VASCHE_CHIUSURA[c.vasca]}</span>
-            {c.motivo ? <span className="font-semibold text-amber-700">{c.motivo}</span> : <span className="text-slate-400">nessun motivo indicato</span>}
+            <span className="px-2.5 py-0.5 rounded-full font-bold bg-slate-500/10 text-slate-700 border border-slate-300/60 whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{VASCHE_CHIUSURA[c.vasca]}</span>
+            {c.motivo ? <span className="px-2.5 py-0.5 rounded-full font-bold bg-amber-500/10 text-amber-700 border border-amber-300/60 whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{c.motivo}</span> : <span className="text-slate-400">nessun motivo indicato</span>}
           </div>
         </div>
       );
@@ -1501,7 +1501,7 @@
                             <button onClick={() => segna(sel, p.key, !fatto)} title={fatto ? 'Avvisato: clicca per togliere la spunta' : 'Spunta quando hai avvisato'} className={`shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center ${fatto ? 'bg-green-500 border-green-500' : 'border-slate-300 hover:border-slate-400'}`}>{fatto && <CheckIcon size={14} className="text-white"/>}</button>
                             <div className="min-w-0 flex-1">
                               <div className={`font-semibold text-sm ${fatto ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{p.nome}</div>
-                              <div className="mt-1 flex flex-wrap gap-1.5">{p.lezioni.map((l, i) => <span key={i} className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">{GIORNI[l.giorno].substring(0, 3)} {fmtCorta(l.ymd)} {l.ora} · {l.nomeCorso}</span>)}</div>
+                              <div className="mt-1 flex flex-wrap gap-1.5">{p.lezioni.map((l, i) => <span key={i} className="px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-300/60 text-amber-800 text-xs font-bold whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">{GIORNI[l.giorno].substring(0, 3)} {fmtCorta(l.ymd)} {l.ora} · {l.nomeCorso}</span>)}</div>
                             </div>
                             {num
                               ? <a href={`whatsapp://send?phone=${num}&text=${encodeURIComponent(testo)}`} onClick={() => segna(sel, p.key, true)} title="Invia il messaggio su WhatsApp (segna anche come avvisato)" style={{ color: '#25D366', backgroundColor: '#f0fdf4' }} className="shrink-0 p-2 rounded-md hover:brightness-95"><WhatsAppIcon size={18}/></a>
@@ -4746,6 +4746,8 @@
                   const infoAtt = attivita.find(a => a.id === c.data.id);
                   const nomeLiv = infoAtt?.isFreeTextLevel ? c.data.livello : infoAtt?.levels?.find(l => l.val === c.data.livello)?.name;
                   const nomeCorso = nomeLiv ? `${infoAtt?.name} - ${nomeLiv}` : (infoAtt?.name || 'Corso');
+                  // Gli Special Event non vanno mai inclusi negli avvisi di chiusura (né lezioni né iscritti)
+                  if (/special\s*event/i.test(String(nomeLiv || ''))) return;
                   const lez = { ymd, giorno: wd, ora: c.oraInizio, vasca: c.vasca, nomeCorso };
                   lezioni.push(lez);
                   (c.data.partecipanti || []).forEach(p => {
