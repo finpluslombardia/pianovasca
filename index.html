@@ -1597,6 +1597,8 @@
     const fmtEuro = (n) => (Number(n) || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
     // periodo coperto dal pagamento di un corso (come nell'iscrizione): primo periodo, intero anno, secondo periodo
     const PERIODI_PAG = [['primo', 'Primo periodo'], ['annuale', 'Intero anno'], ['secondo', 'Secondo periodo']];
+    // Special Event: ogni evento ha la sua data e si paga a sé (nessun periodo); la data è parte del nome della voce
+    const eSpecialPag = (c) => /special\s*event/i.test(String(c || ''));
     const coperturaPag = (x, corso) => {
       if (!vociPag(x).includes(corso)) return null;
       const per = x.periodi && x.periodi[corso];
@@ -1705,6 +1707,18 @@
                       {conPeriodo.length > 0 && (
                         <div className="mt-1.5 rounded-2xl bg-white/35 border border-white/70 divide-y divide-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,.8)]">
                           {conPeriodo.map(c => {
+                            if (eSpecialPag(c)) {
+                              const gia = lista.some(x => x.stagione === form.stagione && x.id !== form.id && vociPag(x).includes(c));
+                              return (
+                                <div key={c} className="px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                                  <div className="min-w-0">
+                                    <div className="text-sm font-bold text-slate-800 truncate">{c}</div>
+                                    <div className="text-[11px] text-slate-500">Evento singolo: si paga una volta per ogni data</div>
+                                    {gia && <div className="text-[11px] font-semibold text-amber-700 flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500 inline-block"></span>evento già pagato in un altro pagamento</div>}
+                                  </div>
+                                </div>
+                              );
+                            }
                             const sel = (form.periodi && form.periodi[c]) || 'annuale';
                             const e = iscrittoDi ? iscrittoDi(c, form.stagione) : null;
                             const pg = pagatoCorso(c, form.stagione, form.id);
@@ -3226,10 +3240,16 @@
       const [pagSlot1, setPagSlot1] = useState(null); const [pagSlot2, setPagSlot2] = useState(null);
       const [pagamentiDi, setPagamentiDi] = useState(null); // { nome, corso }: persona (e corso) di cui si mostra il registro pagamenti (dal tasto € nei corsi)
       // nome con cui un corso compare tra le voci di pagamento (es. "Aquafitness - Aquagym")
-      const nomeCorsoPag = (attId, liv) => {
+      const nomeCorsoPag = (attId, liv, ini, fin) => {
           const info = attivita.find(a => a.id === attId); if (!info) return '';
           const nl = info.isFreeTextLevel ? liv : info.levels?.find(l => l.val === liv)?.name;
-          return nl ? `${info.name} - ${nl}` : info.name;
+          const base = nl ? `${info.name} - ${nl}` : info.name;
+          // Special Event: più eventi nella stagione → la data precisa fa parte della voce di pagamento
+          if (eSpecialPag(nl) && (ini || fin)) {
+              const d1 = ini || fin, d2 = fin || ini;
+              return `${base} · ${d1 === d2 ? formatDate(d1) : `${formatDate(d1)} - ${formatDate(d2)}`}`;
+          }
+          return base;
       };
       // corsi a cui la persona è iscritta in una stagione
       const corsiPersonaStagione = (key, st) => {
@@ -3237,7 +3257,7 @@
           Object.values((tuttiPiani && tuttiPiani[st]) || {}).forEach(cell => {
               if (!cell || !Array.isArray(cell.partecipanti)) return;
               if (!cell.partecipanti.some(x => x && (x.nome || '').toLowerCase().trim() === key)) return;
-              const n = nomeCorsoPag(cell.id, cell.livello); if (n) set.add(n);
+              const n = nomeCorsoPag(cell.id, cell.livello, cell.dataInizio, cell.dataFine); if (n) set.add(n);
           });
           return Array.from(set).sort();
       };
@@ -3249,7 +3269,7 @@
           const pr = [sh(PRESET_ISCRIZIONI[0].inizio), sh(PRESET_ISCRIZIONI[0].fine)], se = [sh(PRESET_ISCRIZIONI[2].inizio), sh(PRESET_ISCRIZIONI[2].fine)];
           let primo = false, secondo = false; const date = new Set();
           Object.values((tuttiPiani && tuttiPiani[st]) || {}).forEach(cell => {
-              if (!cell || !Array.isArray(cell.partecipanti) || nomeCorsoPag(cell.id, cell.livello) !== corso) return;
+              if (!cell || !Array.isArray(cell.partecipanti) || nomeCorsoPag(cell.id, cell.livello, cell.dataInizio, cell.dataFine) !== corso) return;
               const part = cell.partecipanti.find(x => x && (x.nome || '').toLowerCase().trim() === key); if (!part) return;
               (part.iscrizioni || []).forEach(r => {
                   if (!r || !r.inizio || !r.fine) return;
@@ -3268,6 +3288,7 @@
               let paid = { p: 0, s: 0 };
               inSt.forEach(x => { const k = coperturaPag(x, c); if (k) paid = { p: paid.p || k.p, s: paid.s || k.s }; });
               if (!paid.p && !paid.s) return { label: c, ok: false, nota: 'non pagata' };
+              if (eSpecialPag(c)) return { label: c, ok: true, nota: 'pagato' };
               const lab = labCopertura(paid); const e = iscrittoCorso(key, stagioneSelezionata, c);
               if (!e) return { label: c, ok: true, nota: lab };
               const manca = []; if (e.primo && !paid.p) manca.push('primo periodo'); if (e.secondo && !paid.s) manca.push('secondo periodo');
@@ -9154,7 +9175,7 @@
                               </td>
                               {(() => {
                                 // pagamenti: regolari = tessera pagata + quota (e periodi) di QUESTO corso pagati nella stagione in corso
-                                const nomeCorso = nomeCorsoPag(editModal.attivitaId, editModal.livello);
+                                const nomeCorso = nomeCorsoPag(editModal.attivitaId, editModal.livello, editModal.dataInizio, editModal.dataFine);
                                 const ctrl = controlliPagamenti((p.nome || '').toLowerCase().trim(), nomeCorso ? [nomeCorso] : []);
                                 const regolare = ctrl.every(c => c.ok);
                                 const avviso = ctrl.some(c => c.warn);
