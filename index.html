@@ -1593,6 +1593,10 @@
     const TESSERA_VOCE = 'Iscrizione / tessera';              // quota obbligatoria per partecipare: pagamento sempre a parte
     const CAUSALI_PAG = ['Quota corso', 'Lezioni private', 'Altro']; // voci generiche (oltre a tessera e ai corsi della persona)
     // voci di un pagamento: più d'una per pagamento (i vecchi pagamenti avevano una sola 'causale')
+    // Font dei PDF: titoli in Agrandir (se installato sul computer che stampa, altrimenti Inter), testo e orari in Inter
+    const FONT_PDF = `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+      <style>body, table, th, td { font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif; } h1, h2, h3, .pill, .rgt { font-family: 'PP Agrandir', 'Agrandir', 'Inter', 'Helvetica Neue', Arial, sans-serif; }</style>`;
+
     const vociPag = (x) => (x && Array.isArray(x.causali) && x.causali.length) ? x.causali : (x && x.causale ? [x.causale] : []);
     const fmtEuro = (n) => (Number(n) || 0).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
     // periodo coperto dal pagamento di un corso (come nell'iscrizione): primo periodo, intero anno, secondo periodo
@@ -1850,7 +1854,7 @@
             for (let m = t0; m <= t1; m += 60) assi += `<div class="ora" style="left:${(m - t0) / tot * 100}%"><span>${toHM(m)}</span></div>`;
             let mezze = '';
             for (let m = t0 + 30; m < t1; m += 30) mezze += `<div class="${m % 60 ? 'gm' : 'gh'}" style="left:${(m - t0) / tot * 100}%"></div>`;
-            const barre = (r) => r.liberi.map(([a, b]) => `<div class="barra" style="left:${(a - t0) / tot * 100}%;width:${(b - a) / tot * 100}%">${(b - a) / tot * (orientPdf === 'verticale' ? 160 : 245) >= 19 ? `<span>${toHM(a)}–${toHM(b)}</span>` : ''}</div>`).join('');
+            const barre = (r) => r.liberi.map(([a, b]) => `<div class="barra" style="left:${(a - t0) / tot * 100}%;width:${(b - a) / tot * 100}%">${(b - a) / tot * (orientPdf === 'verticale' ? 160 : 245) >= 21 ? `<span>${toHM(a)}–${toHM(b)}</span>` : ''}</div>`).join('');
             let ganttHtml;
             if (orientPdf === 'verticale') {
               // layout verticale: corsie sull'asse X (colonne), orari sull'asse Y
@@ -1894,7 +1898,7 @@
               let corpoG;
               if (!r) corpoG = '<div class="rvuoto">Nessun nuoto libero</div>';
               else if (r.chiuso) corpoG = '<div class="rvuoto">Impianto chiuso</div>';
-              else corpoG = `<div class="rb"><div class="rax">${assi}</div>${r.righe.map(x => `<div class="rr"><div class="rn">Corsia ${esc(x.co)}</div><div class="rt">${linee}${x.liberi.map(([a, b]) => `<div class="rbar" style="left:${(a - t0) / tot * 100}%;width:${(b - a) / tot * 100}%">${(b - a) / tot * Wmm >= 11.5 ? `<span>${toHM(a)}–${toHM(b)}</span>` : ''}</div>`).join('')}</div></div>`).join('')}</div>`;
+              else corpoG = `<div class="rb"><div class="rax">${assi}</div>${r.righe.map(x => `<div class="rr"><div class="rn">Corsia ${esc(x.co)}</div><div class="rt">${linee}${x.liberi.map(([a, b]) => `<div class="rbar" style="left:${(a - t0) / tot * 100}%;width:${(b - a) / tot * 100}%">${(b - a) / tot * Wmm >= 12.5 ? `<span>${toHM(a)}–${toHM(b)}</span>` : ''}</div>`).join('')}</div></div>`).join('')}</div>`;
               return `<div class="rg"><div class="rgt">${nomeG}</div>${corpoG}</div>`;
             }).join('');
             sezioni.push(`<section class="pagina"><div class="testa"><div class="centro">Centro Federale Lampugnano</div><h1>Nuoto libero controllato <span class="pill">Riepilogo settimanale</span></h1><div class="sub">Corsie disponibili · ${vasca === 'interna' ? 'Vasca interna' : 'Vasca esterna'}</div></div><div class="rgrid">${blocchi}</div><div class="piede">Orari e disponibilità soggetti a variazioni.${validoEff ? ' Validi fino al ' + esc(formatDate(validoEff)) + '.' : ''}</div></section>`);
@@ -1967,8 +1971,8 @@
             .no { color: #94a3b8; font-style: italic; }
             .avviso { margin-top: 20mm; text-align: center; font-size: 16pt; color: #64748b; }
             .piede { position: absolute; bottom: 0; left: 0; right: 0; font-size: 8pt; color: #94a3b8; text-align: right; }
-          </style></head><body>${pagine.join('')}
-          <script>window.onload = () => { setTimeout(() => { window.print(); window.close(); }, 500); }<\/script></body></html>`);
+          </style>${FONT_PDF}</head><body>${pagine.join('')}
+          <script>window.onload = () => { document.fonts.ready.then(() => setTimeout(() => { window.print(); window.close(); }, 500)); }<\/script></body></html>`);
         w.document.close();
       };
       const ordinati = useMemo(() => [...periodi].sort((a, b) => a.dal.localeCompare(b.dal) || (a.dalle || '').localeCompare(b.dalle || '')), [periodi]);
@@ -5343,7 +5347,7 @@
                 th { background-color: #e2e8f0 !important; font-weight: 600; color: #475569; text-transform: uppercase; font-size: 9pt; }
                 .empty { color: #94a3b8; font-style: italic; font-size: 10pt; margin-bottom: 8px; }
               </style>
-            </head>
+            ${FONT_PDF}</head>
             <body>
               <h1>${titoloPagina}</h1>
               <h3>${sottotitoloFiltri}</h3>
@@ -5352,7 +5356,7 @@
               ${sezioneDocumenti}
 
               <script>
-                window.onload = () => { setTimeout(() => { window.print(); window.close(); }, 500); }
+                window.onload = () => { document.fonts.ready.then(() => setTimeout(() => { window.print(); window.close(); }, 500)); }
               <\/script>
             </body>
           </html>
@@ -6046,7 +6050,7 @@
                 td.presenza { height: 26px; }
                 .print-header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #64748b; padding-bottom: 8px; margin-bottom: 8px; }
               </style>
-            </head>
+            ${FONT_PDF}</head>
             <body>
               <div class="print-header">
                 <div>
@@ -6071,7 +6075,7 @@
                 </tbody>
               </table>
               <script>
-                window.onload = () => { setTimeout(() => { window.print(); window.close(); }, 500); }
+                window.onload = () => { document.fonts.ready.then(() => setTimeout(() => { window.print(); window.close(); }, 500)); }
               <\/script>
             </body>
           </html>
@@ -6226,11 +6230,11 @@
                 ${verticale ? '.corso.l1 .o, .corso.l2 .o { display: none; }' : ''}
                 .corso.l1 { padding-top: 0; padding-bottom: 0; } .corso.l1 .t { font-size: 7pt; }
               </style>
-            </head>
+            ${FONT_PDF}</head>
             <body>
               ${pagine.join('')}
               <script>
-                window.onload = () => { setTimeout(() => { window.print(); window.close(); }, 500); }
+                window.onload = () => { document.fonts.ready.then(() => setTimeout(() => { window.print(); window.close(); }, 500)); }
               <\/script>
             </body>
           </html>
@@ -6271,7 +6275,7 @@
                 .nomi { padding: 5px 8px; font-size: 11.5px; columns: 3; column-gap: 16px; line-height: 1.55; }
                 .nomi div { break-inside: avoid; } .vuoto { color: #94a3b8; }
               </style>
-            </head>
+            ${FONT_PDF}</head>
             <body>
               <div class="head">
                 <h1>Iscritti ${esc(titolo)}</h1>
@@ -6279,7 +6283,7 @@
               </div>
               ${blocchi || '<p>Nessun corso in questo giorno.</p>'}
               <script>
-                window.onload = () => { setTimeout(() => { window.print(); window.close(); }, 500); }
+                window.onload = () => { document.fonts.ready.then(() => setTimeout(() => { window.print(); window.close(); }, 500)); }
               <\/script>
             </body>
           </html>
