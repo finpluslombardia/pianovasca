@@ -1905,7 +1905,7 @@
                 const d0 = g === 6 ? Math.min(8 * 60, ...iv.map(i => Math.floor(i[0] / 60) * 60)) : t0;
                 const d1 = g === 6 ? Math.max(18 * 60, ...iv.map(i => Math.ceil(i[1] / 60) * 60)) : t1;
                 const dt = d1 - d0;
-                const H = 49 * dt / tot;   // altezza (mm) della traccia
+                const H = 52 * dt / tot;   // altezza indicativa (mm), serve solo a scegliere come scrivere gli orari: quella reale riempie il foglio
                 let ore = '', righ = '';
                 for (let m = d0; m <= d1; m += 60) {
                   const y = (m - d0) / dt * 100;
@@ -1918,12 +1918,17 @@
                   const testo = mm >= 7 ? `<span class="due">${toHM(a)}<br>${toHM(b)}</span>` : mm >= 2.3 ? `<span class="uno">${toHM(a)}–${toHM(b)}</span>` : '';
                   return `<div class="kbar" style="top:${(a - d0) / dt * 100}%;height:${(b - a) / dt * 100}%">${testo}</div>`;
                 };
-                corpoG = `<div class="kw"><div class="kassi"><div class="kt"></div><div class="kax" style="height:${H}mm">${ore}</div></div>${r.righe.map(x => `<div class="kc"><div class="kt">C. ${esc(x.co)}</div><div class="ktr" style="height:${H}mm">${righ}${x.liberi.map(barra).join('')}</div></div>`).join('')}</div>`;
+                corpoG = `<div class="kw"><div class="kassi"><div class="kt"></div><div class="kax">${ore}</div></div>${r.righe.map(x => `<div class="kc"><div class="kt">C. ${esc(x.co)}</div><div class="ktr">${righ}${x.liberi.map(barra).join('')}</div></div>`).join('')}</div>`;
               }
               else corpoG = `<div class="rb"><div class="rax">${assi}</div>${r.righe.map(x => `<div class="rr"><div class="rn">Corsia ${esc(x.co)}</div><div class="rt">${linee}${x.liberi.map(([a, b]) => `<div class="rbar" style="left:${(a - t0) / tot * 100}%;width:${(b - a) / tot * 100}%">${(b - a) / tot * Wmm >= 12.5 ? `<span>${toHM(a)}–${toHM(b)}</span>` : ''}</div>`).join('')}</div></div>`).join('')}</div>`;
               return `<div class="rg"><div class="rgt">${nomeG}</div>${corpoG}</div>`;
             }).join('');
-            sezioni.push(`<section class="pagina"><div class="testa"><div class="centro">Centro Federale Lampugnano</div><h1>Nuoto libero controllato <span class="pill">Riepilogo settimanale</span></h1><div class="sub">Corsie disponibili · ${vasca === 'interna' ? 'Vasca interna' : 'Vasca esterna'}</div></div><div class="rgrid">${blocchi}</div><div class="piede">Orari e disponibilità soggetti a variazioni.${validoEff ? ' Validi fino al ' + esc(formatDate(validoEff)) + '.' : ''}</div></section>`);
+            // verticale: le righe della griglia riempiono tutta l'altezza del foglio; l'ultima (domenica, fascia più corta) è proporzionalmente più bassa
+            const dom = dv.find(x => x.g === 6 && x.righe);
+            const ivD = dom ? dom.righe.flatMap(x => x.liberi) : [];
+            const dtD = dom ? Math.max(18 * 60, ...ivD.map(i => Math.ceil(i[1] / 60) * 60)) - Math.min(8 * 60, ...ivD.map(i => Math.floor(i[0] / 60) * 60)) : 0;
+            const rigaD = (9 + 52 * dtD / tot) / (9 + 52);
+            sezioni.push(`<section class="pagina${verticale ? ' riepv' : ''}"><div class="testa"><div class="centro">Centro Federale Lampugnano</div><h1>Nuoto libero controllato <span class="pill">Riepilogo settimanale</span></h1><div class="sub">Corsie disponibili · ${vasca === 'interna' ? 'Vasca interna' : 'Vasca esterna'}</div></div><div class="rgrid"${verticale ? ` style="grid-template-rows: repeat(3, minmax(0, 1fr)) minmax(0, ${rigaD.toFixed(3)}fr)"` : ''}>${blocchi}</div><div class="piede">Orari e disponibilità soggetti a variazioni.${validoEff ? ' Validi fino al ' + esc(formatDate(validoEff)) + '.' : ''}</div></section>`);
           });
           if (!sezioni.length) sezioni.push(`<section class="pagina"><div class="testa"><div class="centro">Centro Federale Lampugnano</div><h1>Nuoto libero controllato <span class="pill">Riepilogo settimanale</span></h1><div class="sub">Corsie disponibili</div></div><div class="avviso">Nessun nuoto libero in programma.</div></section>`);
           pagine.unshift(...sezioni);
@@ -1996,6 +2001,14 @@
             .kbar span { font-weight: 400; color: #0f172a; text-align: center; white-space: nowrap; }
             .kbar .due { font-size: 8pt; line-height: 1.15; }
             .kbar .uno { font-size: 5.8pt; line-height: 1; }
+            .pagina.riepv { height: calc(100vh - 2mm); min-height: 0; }
+            .riepv .rgrid { flex: 1; min-height: 0; }
+            .riepv .rg { display: flex; flex-direction: column; min-height: 0; }
+            .riepv .rgt { align-self: flex-start; }
+            .riepv .kw { flex: 1; min-height: 0; }
+            .riepv .kassi, .riepv .kc { display: flex; flex-direction: column; min-height: 0; }
+            .riepv .kt { flex: none; }
+            .riepv .kax, .riepv .ktr { flex: 1; min-height: 0; }
             table.riep { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
             table.riep th, table.riep td { border: 1px solid #94a3b8; padding: 5px 6px; text-align: center; vertical-align: middle; line-height: 1.45; }
             table.riep thead th { background: #1e3a5f; color: #fff; font-size: 9pt; }
