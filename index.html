@@ -1900,18 +1900,23 @@
               else if (r.chiuso) corpoG = '<div class="rvuoto">Impianto chiuso</div>';
               else if (verticale) {
                 // verticale: corsie in colonna, ore dall'alto in basso (come le pagine dei singoli giorni)
-                const H = 42;   // altezza (mm) della traccia
+                // la domenica mostra solo 8–18 (si allarga se c'è nuoto libero fuori da quella fascia): stessa scala, meno spazio
+                const iv = r.righe.flatMap(x => x.liberi);
+                const d0 = g === 6 ? Math.min(8 * 60, ...iv.map(i => Math.floor(i[0] / 60) * 60)) : t0;
+                const d1 = g === 6 ? Math.max(18 * 60, ...iv.map(i => Math.ceil(i[1] / 60) * 60)) : t1;
+                const dt = d1 - d0;
+                const H = 49 * dt / tot;   // altezza (mm) della traccia
                 let ore = '', righ = '';
-                for (let m = t0; m <= t1; m += 60) {
-                  const y = (m - t0) / tot * 100;
+                for (let m = d0; m <= d1; m += 60) {
+                  const y = (m - d0) / dt * 100;
                   ore += `<div class="kora" style="top:${y}%">${toHM(m)}</div>`;
                   righ += `<div class="kh" style="top:${y}%"></div>`;
-                  if (m + 30 < t1) righ += `<div class="km" style="top:${(m + 30 - t0) / tot * 100}%"></div>`;
+                  if (m + 30 < d1) righ += `<div class="km" style="top:${(m + 30 - d0) / dt * 100}%"></div>`;
                 }
                 const barra = ([a, b]) => {
-                  const mm = (b - a) / tot * H;
-                  const testo = mm >= 6 ? `<span class="due">${toHM(a)}<br>${toHM(b)}</span>` : mm >= 2.3 ? `<span class="uno">${toHM(a)}–${toHM(b)}</span>` : '';
-                  return `<div class="kbar" style="top:${(a - t0) / tot * 100}%;height:${(b - a) / tot * 100}%">${testo}</div>`;
+                  const mm = (b - a) / dt * H;
+                  const testo = mm >= 7 ? `<span class="due">${toHM(a)}<br>${toHM(b)}</span>` : mm >= 2.3 ? `<span class="uno">${toHM(a)}–${toHM(b)}</span>` : '';
+                  return `<div class="kbar" style="top:${(a - d0) / dt * 100}%;height:${(b - a) / dt * 100}%">${testo}</div>`;
                 };
                 corpoG = `<div class="kw"><div class="kassi"><div class="kt"></div><div class="kax" style="height:${H}mm">${ore}</div></div>${r.righe.map(x => `<div class="kc"><div class="kt">C. ${esc(x.co)}</div><div class="ktr" style="height:${H}mm">${righ}${x.liberi.map(barra).join('')}</div></div>`).join('')}</div>`;
               }
@@ -1989,8 +1994,8 @@
             .km { position: absolute; left: 0; right: 0; border-top: 1px dashed #cbd5e1; }
             .kbar { position: absolute; left: 0.4mm; right: 0.4mm; background: #bfdbfe; border: 1px solid #3b82f6; border-radius: 1mm; display: flex; align-items: center; justify-content: center; overflow: hidden; }
             .kbar span { font-weight: 400; color: #0f172a; text-align: center; white-space: nowrap; }
-            .kbar .due { font-size: 7pt; line-height: 1.15; }
-            .kbar .uno { font-size: 5.5pt; line-height: 1; }
+            .kbar .due { font-size: 8pt; line-height: 1.15; }
+            .kbar .uno { font-size: 5.8pt; line-height: 1; }
             table.riep { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
             table.riep th, table.riep td { border: 1px solid #94a3b8; padding: 5px 6px; text-align: center; vertical-align: middle; line-height: 1.45; }
             table.riep thead th { background: #1e3a5f; color: #fff; font-size: 9pt; }
