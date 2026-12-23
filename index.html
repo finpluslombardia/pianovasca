@@ -1913,12 +1913,12 @@
             @page { size: A4 ${orientPdf === 'verticale' ? 'portrait' : 'landscape'}; margin: 12mm; }
             * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
             body { font-family: Arial, Helvetica, sans-serif; color: #1e293b; margin: 0; }
-            .pagina { page-break-after: always; break-after: page; min-height: ${orientPdf === 'verticale' ? '262mm' : '180mm'}; position: relative; }
+            .pagina { page-break-after: always; break-after: page; min-height: ${orientPdf === 'verticale' ? '262mm' : '180mm'}; display: flex; flex-direction: column; }
             .pagina:last-child { page-break-after: auto; break-after: auto; }
             .testa { border-bottom: 3px solid #1e3a5f; padding-bottom: 6px; margin-bottom: 12px; }
             .centro { font-size: 10pt; letter-spacing: 1px; text-transform: uppercase; color: #64748b; font-weight: bold; }
-            h1 { font-size: 22pt; margin: 2px 0; color: #1e3a5f; }
-            .pill { display: inline-block; margin-left: 10px; padding: 1px 18px 3px; border-radius: 999px; background: #1e3a5f; color: #fff; font-size: 19pt; vertical-align: 1px; }
+            h1 { font-size: 22pt; line-height: 1.2; margin: 2px 0; color: #1e3a5f; }
+            .pill { display: inline-block; margin-left: 10px; padding: 1px 18px 3px; border-radius: 999px; background: #1e3a5f; color: #fff; font-size: 19pt; line-height: 1.2; vertical-align: 1px; }
             .sub { font-size: 11pt; color: #475569; }
             h3 { font-size: 13pt; margin: 10px 0 6px; color: #1e3a5f; }
             .gantt { position: relative; margin-left: 74px; margin-right: 22px; border-left: 1px solid #94a3b8; }
@@ -1945,13 +1945,13 @@
             .hm { position: absolute; left: 0; right: 0; border-top: 1px dashed #cbd5e1; }
             .vbarra { position: absolute; left: 1.5mm; right: 1.5mm; background: #bfdbfe; border: 1px solid #3b82f6; border-radius: 3px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
             .vbarra span { font-size: 8pt; font-weight: bold; color: #1e3a8a; white-space: nowrap; }
-            .rgrid { display: grid; grid-template-columns: ${orientPdf === 'verticale' ? '1fr' : '1fr 1fr'}; gap: ${orientPdf === 'verticale' ? '2.2mm' : '2mm 8mm'}; }
+            .rgrid { display: grid; grid-template-columns: ${orientPdf === 'verticale' ? '1fr' : '1fr 1fr'}; gap: ${orientPdf === 'verticale' ? '1.6mm' : '2mm 8mm'}; }
             .rg { break-inside: avoid; }
-            .rgt { font-size: 9pt; font-weight: bold; color: #fff; background: #1e3a5f; padding: 0.6mm 2.5mm; border-radius: 999px; display: inline-block; margin-bottom: 0.8mm; }
+            .rgt { font-size: 9pt; line-height: 1.25; font-weight: bold; color: #fff; background: #1e3a5f; padding: 0.6mm 2.5mm; border-radius: 999px; display: inline-block; margin-bottom: 0.8mm; }
             .rb { margin-left: 14mm; margin-right: 4mm; border-left: 1px solid #94a3b8; }
             .rax { position: relative; height: 3.2mm; }
             .ra { position: absolute; top: 0; transform: translateX(-50%); font-size: 5.5pt; color: #64748b; }
-            .rr { position: relative; height: 3.6mm; border-top: 1px solid #cbd5e1; }
+            .rr { position: relative; height: 3.4mm; border-top: 1px solid #cbd5e1; }
             .rr:last-child { border-bottom: 1px solid #cbd5e1; }
             .rn { position: absolute; left: -14mm; width: 13mm; top: 0; bottom: 0; display: flex; align-items: center; justify-content: flex-end; font-size: 6pt; font-weight: bold; white-space: nowrap; }
             .rt { position: absolute; inset: 0; }
@@ -1970,7 +1970,7 @@
             .elenco div { break-inside: avoid; }
             .no { color: #94a3b8; font-style: italic; }
             .avviso { margin-top: 20mm; text-align: center; font-size: 16pt; color: #64748b; }
-            .piede { position: absolute; bottom: 0; left: 0; right: 0; font-size: 8pt; color: #94a3b8; text-align: right; }
+            .piede { margin-top: auto; padding-top: 2mm; font-size: 8pt; color: #94a3b8; text-align: right; }
           </style>${FONT_PDF}</head><body>${pagine.join('')}
           <script>window.onload = () => { document.fonts.ready.then(() => setTimeout(() => { window.print(); window.close(); }, 500)); }<\/script></body></html>`);
         w.document.close();
