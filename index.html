@@ -3278,9 +3278,19 @@
       const mainScrollRef = useRef(null);
       // Barra di scorrimento classica (Windows, Mac con mouse): occupa spazio nell'area che scorre.
       // Misuriamo quanto e lo togliamo anche all'intestazione delle corsie, così le colonne restano allineate.
+      // Il piano che scorre viene ritagliato in alto con gli stessi angoli arrotondati dell'intestazione
+      // delle corsie, così non spunta "squadrato" dietro gli angoli.
+      const ritagliaGriglia = () => {
+        const m = mainScrollRef.current, g = m && m.querySelector('#griglia-piano-vasca');
+        if (!g) return;
+        const y = Math.round(m.getBoundingClientRect().top - g.getBoundingClientRect().top);
+        const clip = y > 0 ? `inset(${y}px 0 -200px 0 round 22px 22px 0 0)` : '';
+        if (g.style.clipPath !== clip) g.style.clipPath = clip;
+      };
       useEffect(() => {
         const misura = () => {
           const m = mainScrollRef.current; if (!m) return;
+          ritagliaGriglia();
           const w = Math.max(0, m.offsetWidth - m.clientWidth);
           if (document.documentElement.style.getPropertyValue('--sbw') !== w + 'px') document.documentElement.style.setProperty('--sbw', w + 'px');
           const hh = corsieHeaderRef.current ? corsieHeaderRef.current.offsetHeight : 0;
@@ -3292,6 +3302,7 @@
         return () => { clearInterval(iv); window.removeEventListener('resize', misura); };
       }, []);
       const sincronizzaScrollOrizzontale = useCallback((e) => {
+        ritagliaGriglia();
         if (corsieHeaderRef.current) corsieHeaderRef.current.scrollLeft = e.target.scrollLeft;
       }, []);
       const [corsiEsclusiFiltro, setCorsiEsclusiFiltro] = useState([]); // chiavi "attivitaId::livello" nascoste/attenuate dal filtro
